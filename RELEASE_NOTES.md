@@ -38,7 +38,7 @@ Select, and GLOBAL > AUTOSAVE can stop the state being saved at rest. The SMK-37
 - Saadet takes MIDI program changes with Bank Select. One on IN CH loads a sound into part A; with two parts on, one
   on B CH loads part B, as LIBRARY loads it. A sound's place is (CC 0 × 128 + CC 32) × 128 + the program: the 384
   user slots first (banks 0 to 2), then the factory sounds in LIBRARY's order from place 384 (P5, FM6, CZ-1, JUNO-106,
-  HYDRA, PPG). docs/UI.md has the table. A run of program changes loads only the last, 30 ms after it, and a note
+  HYDRA, PPG). docs/UI.md has the table. Thanks to abstractrealism ([#9](https://github.com/keremimo/saadet/issues/9)). A run of program changes loads only the last, 30 ms after it, and a note
   right behind one waits for its sound, 100 ms at most. Bank Select alone does nothing, an empty slot loads nothing,
   and performances cannot be picked this way. A user slot keeps its place; the factory places move if a release
   adds factory sounds.
@@ -56,6 +56,22 @@ Select, and GLOBAL > AUTOSAVE can stop the state being saved at rest. The SMK-37
 
 ## Fixed in 1.1
 
+- JUNO-106: at full resonance, a new note's whistle faded in, over about two seconds at FREQ 28 and half a second at
+  64, while the same key pressed again soon after started at once. The instrument's filter oscillates with no key down,
+  so its VCA opens onto a whistle already at its level; a new voice's filter now starts on that oscillation, at its
+  pitch and level. Thanks to robman84 ([#2](https://github.com/keremimo/saadet/issues/2)).
+- JUNO-106: PWM BY LFO had no place on the LFO pages, so the LFO seemed unable to reach the pulse width. LFO's J106
+  LFO pages now include PWM and PWM BY: with PWM BY on LFO, the J106 LFO sweeps the width and PWM sets how far, as on
+  the instrument. (It always worked from EDIT's DCO MOD.)
+- The installer said "No FM-1 or SMK-37 answered" for three different troubles. It now tells them apart: no port of
+  the unit's on the computer at all (with where to look on Windows), a port another app or tab holds open (Windows'
+  MIDI lets one app at a time use a port), or a port that is there and did not answer, and it lists the MIDI ports it
+  saw, for a report. A unit on Saadet 1.0.0 refuses some of the computer's audio requests (fixed in 1.0.2), which on
+  Windows may keep its MIDI port from starting: update such a unit once from a Mac or a Linux computer
+  ([#6](https://github.com/keremimo/saadet/issues/6)).
+- A build from source without the PPG ROMs (`SAADET_PPG` 0 in `firmware/src/build_options.h`) failed two host
+  simulator checks, which counted PPG among the engines. They now pass, and BUILDING.md says which PPG files a build
+  needs. Thanks to regebro ([#8](https://github.com/keremimo/saadet/issues/8)).
 - Choice names of six letters lost their last letter on the screen (15 MIN showed as 15 MI, NORMAL as NORMA). They
   show whole.
 - `tools/fm1_install.py` waited for an update loader named after a Saadet package's whole identity
@@ -308,7 +324,9 @@ presets on an MPC Sample. Measured there over 20 seconds: the tick took 32 µs a
 pulses a second at 120 BPM. Not yet checked on a unit: DAW mode over the TRS jack, the LATENCY figures against a logic
 analyzer, the pads' pressure and velocity, and the Pro and MKE-P37. Program changes received over USB were checked on
 the Elite (Bank Select alone, a burst loading only the last, a place past the last sound); sending them from a panel
-pick, and both directions on an FM-1, are tested on the host only.
+pick, and both directions on an FM-1, are tested on the host only. The JUNO-106 filter's start is tested on the host
+(the whistle's first 60 ms against its level three seconds on, at FREQ 28, 64 and 88), not yet heard on a unit. The
+installer's new messages are tested against simulated ports, not on Windows.
 
 The preparation tools do not install or publish anything. BUILD_INFO.json and SHA256SUMS identify the exact
 package and corresponding source; VERIFICATION.json records the completed automated preparation checks.
