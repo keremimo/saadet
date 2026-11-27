@@ -13,9 +13,11 @@ npm ci --prefix web
 PATH="$PWD/build/venv/bin:$PATH" tests/run_tests.sh
 ```
 
-Every build includes PPG, which needs local copies of the PPG Wave 2.2's wave EPROM, V5 operating system and factory
-bank in `private/ppg` (`SAADET_PPG_ROM` points elsewhere). They are never committed and the source archive has none:
-without them the build stops. Set `SAADET_PPG` to 0 in `firmware/src/build_options.h` to build without PPG.
+Every build includes PPG, which needs local copies of the PPG Wave 2.2's wave EPROM and V5 operating system in
+`private/ppg` (`ppg22-waves.bin`, `ppg22-os-v5.bin`; `SAADET_PPG_ROM` points at the wave image elsewhere), and its
+factory bank for the 100 programs (`ppg22-factory.syx`, or `SAADET_PPG_FACTORY`; without it PPG has INIT alone). They
+are never committed and the source archive has none: without the first two the build stops. Set `SAADET_PPG` to 0 in
+`firmware/src/build_options.h` to build and test without PPG; no `build.sh` option or environment variable does it.
 
 `./build.sh` builds the fm1-base port with Bluetooth MIDI (below):
 `platform/build/saadet.fwsc`, development identity `FM-1_900`. `--no-ble`

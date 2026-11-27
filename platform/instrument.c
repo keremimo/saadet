@@ -337,6 +337,7 @@ int saadet_expect(const char *s,int *v)
     if(str_eq(s,"ble_forget")){*v=sd_ble_forget_state();return 1;}
     if(str_eq(s,"thru")){*v=settings_thru;return 1;}
     if(str_eq(s,"engines")){*v=NENG_SHOWN;return 1;}
+    if(str_eq(s,"engines_but_ppg")){*v=NENG_SHOWN-SAADET_PPG;return 1;}   /* the same in every build: PPG is one more */
     return 0;
 }
 
