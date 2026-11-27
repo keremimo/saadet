@@ -169,6 +169,29 @@ static void voice(void)
     double quiet = energy(400); trk_all_off(TSEL);
     printf("  silent mixer: resonance 127 %.3g, 80 %.3g\n", whistle, quiet);
     ok("full resonance self-oscillates; moderate resonance does not", whistle > 1e9 && quiet < whistle * 1e-6);
+    /* the instrument's filter oscillates while no key is down, so a key opens the VCA onto the whistle at its
+     * level: a new voice's first 60 ms reach the level it holds three seconds on, at a low cutoff too (issue #2:
+     * FREQ 28 took two seconds to rise, 64 half a second; GATE takes the envelope's attack out of it) */
+    int rises = 1;
+    for (uint32_t i = 0; i < 3u; i++) {
+        static const uint8_t freq[3] = {28, 64, 88};
+        juno(0); j106_switch_set(tone()->raw, J106_SAW, 0); j106_switch_set(tone()->raw, J106_PULSE, 0);
+        j106_switch_set(tone()->raw, J106_VCA_MODE, 1);
+        tone()->raw[J106_SUB] = 0; tone()->raw[J106_NOISE] = 0; tone()->raw[J106_VCF_ENV] = 0; tone()->raw[J106_VCF_LFO] = 0;
+        tone()->raw[J106_VCF_RES] = 127; tone()->raw[J106_VCF_KYBD] = 127; tone()->raw[J106_VCF_FREQ] = freq[i];
+        trk_note_on(TSEL, 60, 100);
+        int32_t first = 0, held = 0;
+        for (uint32_t b = 0; b < (uint32_t)(3.5f * FS / CTL); b++) {
+            int32_t p = block(out);
+            if (b >= 2u && b < (uint32_t)(0.06f * FS / CTL) && p > first) first = p;
+            if (b >= (uint32_t)(3.0f * FS / CTL) && p > held) held = p;
+        }
+        trk_all_off(TSEL);
+        for (b = 0; live() && b < 30000u; b++) block(out);
+        printf("  FREQ %u at resonance 127: first 60 ms %.2f of the held level\n", (unsigned)freq[i], held ? (double)first / held : 0.0);
+        rises &= held > 0 && first > held * 0.8 && first < held * 1.25;
+    }
+    ok("a key opens onto the whistle at its level, at any cutoff", rises);
     /* the service manual's VCF calibration: FREQ 49, full resonance and KYBD, the mixer shut, ENV and LFO
      * at 0: the filter whistles at 248 Hz on C4 and 992 Hz on C6 */
     float cal[2];

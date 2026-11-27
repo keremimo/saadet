@@ -228,6 +228,28 @@ static __attribute__((section(".dsp_text"))) void j106_samples(j106_voice_t *res
     s->phase = phase; s->sub = (uint8_t)sub; s->last_pcm = last;
 }
 
+/* Past the threshold (k > 4) the instrument's filter oscillates whether a key
+ * is down or not, so a key opens the VCA onto a whistle already at its level.
+ * A new voice's stages start on that oscillation, at the cutoff, at its level
+ * and at a random phase, rather than grow it out of the seed, which took two
+ * seconds at FREQ 28 (#2). At the cutoff a stage passes 1 / (1 + j), so each
+ * is (1 + j) times the next, and a stage's state for an output Y is
+ * Re(Y (1 + j g)), g = tan(w / 2). The level is where the limit's gain for a
+ * sine, 1 - A^2 / 9 on the cubic, brings the loop's back to 4. */
+static void j106_seed(j106_voice_t *s, float G, float k)
+{
+    if (k <= 4.0f) return;
+    float g = G / (1.0f - G);
+    float a = 0.875f * 3.0f * fm_sqrtf(1.0f - 4.0f / k);
+    float ph = (float)(noise32(&s->noise) >> 8) * (FM_TWO_PI / 16777216.0f);
+    float yr = a * fm_cosf(ph), yi = a * fm_sinf(ph);
+    for (int i = 3; i >= 0; i--) {
+        s->z[i] = yr - yi * g;
+        float x = yr - yi;
+        yi = yr + yi; yr = x;
+    }
+}
+
 static void j106_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_t *m)
 {
     j106_voice_t *s = j106_voice(t, v);
@@ -259,7 +281,7 @@ static void j106_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const 
     float common = (float)m->cutoff * (J106_SLIDER / 256.0f);
     float oct1 = r->cut + s->env * r->env_oct + r->lfo1 * r->lfo_oct + key + common;
     float g1 = j106_coeff(oct1);
-    if (s->fresh) { s->g = g1; s->fresh = 0; }
+    if (s->fresh) { s->g = g1; s->fresh = 0; j106_seed(s, g1, r->k); }
     float a0 = (r->gate ? s->gate0 : s->env0) * r->level, a1 = (r->gate ? s->gate : s->env) * r->level;
     float m0 = (float)m->amp0 * (1.0f / 32768.0f), m1 = (float)m->amp1 * (1.0f / 32768.0f);
     const j106_kernel_t c = {
