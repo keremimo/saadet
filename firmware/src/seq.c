@@ -26,7 +26,14 @@ static volatile uint8_t panic_req;       /* bit per track: release every soundin
 static uint32_t trk_index(const track_t *t) { return (uint32_t)(t - trk); }
 
 /* MIDI channel 0..15 of part i (keys -> MIDI out): OUT CH for part A, its own for part B */
-static uint32_t trk_midi_ch(uint32_t i) { return (uint32_t)(i ? song.g[G_PCH2] : song.g[G_DRUMCH]) - 1u; }
+static uint32_t trk_midi_ch(uint32_t i)
+{
+#ifdef SAADET_SMK37
+    if (daw_active)
+        return settings_daw_keys - 1u;             /* DAW mode: every part's notes on KEYS CH (daw.c) */
+#endif
+    return (uint32_t)(i ? song.g[G_PCH2] : song.g[G_DRUMCH]) - 1u;
+}
 
 /* the parts key k plays now: both in LAYER; by where the key is in SPLIT, whatever the octave (a chord pad: the selected
  * part); else the selected part */
@@ -220,6 +227,10 @@ static void arp_remove(track_t *t, uint32_t note)
 
 static void arp_off(track_t *t)                  /* the sounding arp note ends */
 {
+#ifdef SAADET_SMK37
+    if (daw_active && t->arp_note)                 /* DAW mode: the arp's notes are what goes out */
+        midi_out_event(0x08u | (0x80u | trk_midi_ch(trk_index(t))) << 8 | (uint32_t)t->arp_note << 16);
+#endif
     trk_note_off(t, t->arp_note);
     t->arp_note = 0;
 }
@@ -299,6 +310,10 @@ static void arp_step(track_t *t, uint32_t n, uint32_t gate_n)
             t->arp_note = (uint8_t)list[j];
             t->arp_off = period * (uint32_t)t->p[P_AGATE] / 128u;
             trk_note_on(t, t->arp_note, 100);
+#ifdef SAADET_SMK37
+            if (daw_active)
+                midi_out_event(0x09u | (0x90u | trk_midi_ch(trk_index(t))) << 8 | (uint32_t)t->arp_note << 16 | 100u << 24);
+#endif
         }
         if (!midi_sync_active) return;
         /* Recovered clocks can cross several ARP steps. Retain the residual
@@ -355,6 +370,10 @@ static int note_in(const uint32_t *set, uint32_t x) { return (set[x >> 5] >> (x 
 static void key_note_off(track_t *t, uint32_t x)
 {
     input_off(t, x);
+#ifdef SAADET_SMK37
+    if (daw_active && !midi_sent_is(trk_midi_ch(trk_index(t)), x))
+        return;                                     /* (DAW mode with the arp on: the arp's notes went, not the key's) */
+#endif
     midi_out_event(0x08u | (0x80u | trk_midi_ch(trk_index(t))) << 8 | x << 16);
 }
 /* the notes of set no key sounds end (latch: REC keeps them instead); set empties */
@@ -414,6 +433,10 @@ static void key_chord_tone(uint32_t k, track_t *t)
     if (kept)                                       /* the pedal keeps it: struck again, it ends first */
         key_note_off(t, x);
     input_on(t, x, KB_VEL(k));
+#ifdef SAADET_SMK37
+    if (daw_active && t->p[P_AMODE])
+        return;                                     /* DAW mode: the arp plays the key's note out, the key does not */
+#endif
     midi_out_event(0x09u | (0x90u | trk_midi_ch(trk_index(t))) << 8 | x << 16 | KB_VEL(k) << 24);
 }
 
@@ -709,7 +732,8 @@ static void events_block(uint32_t n)
 #endif
             t->nheld = 0;
             t->arp_phys = 0;
-            t->arp_note = 0;
+            if (t->arp_note)
+                arp_off(t);                       /* (its MIDI note-off too) */
             if (i >= trk_n()) {                       /* out of use: it renders no more, so nothing may stay active, */
                 for (uint32_t v = 0; v < NVOICE; v++) {   /* and its engine gives its memory back */
                     t->v[v].active = t->v[v].gate = t->v[v].stage = 0;
@@ -729,10 +753,8 @@ static void events_block(uint32_t n)
             t->nheld = 0;
             if (!t->p[P_AMODE])
                 t->arp_phys = 0;
-            if (t->arp_note) {
-                trk_note_off(t, t->arp_note);
-                t->arp_note = 0;
-            }
+            if (t->arp_note)
+                arp_off(t);
         }
         if (sustain_end)                              /* ARP pressed again: what the pedal kept ends */
             pedal_release(t);

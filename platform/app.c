@@ -49,6 +49,9 @@ void sd_reboot(void){
     radio_clean_exit();fm1_reboot();
 #endif
 }
+#ifdef SAADET_SMK37
+static volatile uint8_t sd_daw_knobs_on;   /* DAW mode: the knobs are the tick's (sd_daw_knobs), the UI gets none */
+#endif
 void sd_input(uint32_t *buttons,uint32_t *keys,int32_t *enc){
     static const uint8_t bm[14]={2,3,4,5,6,7,8,9,10,11,12,13,0,1};
     static const uint8_t em[7]={0,1,6,2,3,4,5};
@@ -62,6 +65,9 @@ void sd_input(uint32_t *buttons,uint32_t *keys,int32_t *enc){
 #endif
     for(uint32_t i=0;i<14u;i++)if(b&(1u<<i))*buttons|=1u<<bm[i];
     #if defined(PLAT_HOST)||defined(SAADET_SMK37)
+#ifdef SAADET_SMK37
+    if(plat_daw_on()&&sd_daw_knobs_on){for(uint32_t i=0;i<7u;i++)enc[i]=0;return;}
+#endif
     for(uint32_t i=0;i<7u;i++)enc[em[i]]=plat_enc((int)i);
 #else
     uint32_t f=plat_lock();
@@ -72,17 +78,30 @@ void sd_input(uint32_t *buttons,uint32_t *keys,int32_t *enc){
 }
 #ifdef SAADET_SMK37
 void sd_smk_read(sd_smk_t *s){
-    s->keys=plat_keys37();s->retrig=plat_keys37_retrig();
+    int daw=plat_daw_on();   /* (DAW mode: the tick takes the edges, platform/instrument.c saadet_daw_tick) */
+    s->keys=plat_keys37();s->retrig=daw?0:plat_keys37_retrig();
     for(int i=0;i<37;i++)s->vel[i]=(uint8_t)plat_key_vel(i);
     s->bend=plat_wheel(PLAT_WHEEL_PITCH);s->mod=plat_wheel(PLAT_WHEEL_MOD);s->pedal=(uint8_t)plat_pedal();
     s->extra=plat_buttons()>>B_KBANK;
-    s->pads=plat_pads();s->pads_hit=plat_pads_pressed();
+    s->pads=plat_pads();s->pads_hit=daw?0:plat_pads_pressed();
     for(int i=0;i<16;i++){s->pad_vel[i]=(uint8_t)plat_pad_vel(i);s->pad_press[i]=(uint8_t)plat_pad_press(i);}
     for(int i=0;i<4;i++)s->fader[i]=(uint8_t)plat_fader(i);
 }
 void sd_master_set(uint32_t q12){plat_master_set(q12);}
 int32_t sd_k5(int lend){return plat_k5_lend(lend);}
 int app_sounding(void){return saadet_sounding();}   /* (the base's MASTER save: tools/base_overlay.py) */
+/* DAW mode (firmware/src/daw.c): the scan's fast mode; in its tick, what the scan has (plat_daw_in_t, sd_daw_in_t's
+ * twin: checked here field for field) */
+_Static_assert(sizeof(sd_daw_in_t)==sizeof(plat_daw_in_t)&&__builtin_offsetof(sd_daw_in_t,enc)==__builtin_offsetof(plat_daw_in_t,enc)&&
+               __builtin_offsetof(sd_daw_in_t,btn)==__builtin_offsetof(plat_daw_in_t,btn)&&
+               __builtin_offsetof(sd_daw_in_t,bend)==__builtin_offsetof(plat_daw_in_t,bend)&&
+               __builtin_offsetof(sd_daw_in_t,pvel)==__builtin_offsetof(plat_daw_in_t,pvel),"sd_daw_in_t is plat_daw_in_t");
+void sd_daw(int on){plat_daw(on);}
+void sd_daw_knobs(int on){sd_daw_knobs_on=(uint8_t)(on!=0);}
+void sd_daw_input(sd_daw_in_t *s){plat_daw_input((plat_daw_in_t *)s,sd_daw_knobs_on);}
+void sd_trs_running(int on){plat_trs_running(on);}
+void sd_midi_lat(uint32_t *v){plat_midi_lat(v);}
+void app_daw_tick(void){saadet_daw_tick();}
 void sd_smk_config(uint32_t vel,uint32_t trs_off){
     static uint32_t was_vel=255u,was_off=255u;
     if(vel!=was_vel){was_vel=vel;plat_vel_curve((int)vel);}

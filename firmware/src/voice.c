@@ -771,11 +771,11 @@ static VOICE_EVENT void trk_note_off_engine(track_t *t, uint32_t note)
 
 /* A note to the track's engine: none from a muted track or one not in use; velocity 0 is a note off. */
 static VOICE_EVENT void trk_note_off(track_t *t, uint32_t note)
-{ if (note <= 127u) trk_note_off_engine(t, note); }
+{ if (note <= 127u && !DAW_LOCAL_OFF()) trk_note_off_engine(t, note); }
 static VOICE_EVENT void trk_note_on(track_t *t, uint32_t note, uint32_t vel)
 {
     if (!vel) { trk_note_off(t, note); return; }
-    if (note > 127u || t->p[P_MUTE] || (uint32_t)(t - trk) >= trk_n()) return;
+    if (note > 127u || t->p[P_MUTE] || (uint32_t)(t - trk) >= trk_n() || DAW_LOCAL_OFF()) return;   /* (DAW mode: local off) */
     trk_note_on_engine(t, note, vel);
 }
 

@@ -49,6 +49,27 @@ static uint8_t settings_thru;
 static uint8_t settings_key_vel, settings_trs_off;   /* GLOBAL > KEYS: 0 NORMAL .. 3 FIXED; the TRS jack silent */
 static uint8_t settings_pad_lights = 2;              /* .. the pads' level, as LIGHTS_NAME: MID */
 static uint8_t settings_pad_bank;                    /* what the pads are on HOME: ui_smk.c PM_* */
+/* DAW mode (daw.c): asked for by the main loop (daw_req) and taken up by the render, which then stays silent
+ * (daw_active); the scan's tick runs the notes meanwhile, and lets go when it is no longer asked for. GLOBAL > DAW's
+ * settings, kept with the settings (favorites row 13, bytes 24..31; settings_persist.c) */
+static volatile uint8_t daw_req, daw_active;
+static uint8_t settings_daw_on, settings_daw_boot;   /* the mode at power-off; AT BOOT: 0 LAST, 1 SYNTH */
+static uint8_t settings_daw_keys = 1, settings_daw_pads = 10, settings_daw_cc = 1;   /* the channels, 1..16 */
+static uint8_t settings_daw_press, settings_daw_knobs;   /* PRESSURE 0 OFF 1 POLY 2 CHAN; KNOBS 0 ABS 1 REL */
+static uint8_t settings_daw_clock = 1, settings_daw_rs = 1;   /* CLOCK OUT; the TRS jack's running status */
+static uint8_t settings_daw_bank, settings_daw_kbank, settings_daw_fbank;   /* the pads' bank (0..7 A..H, 8 SCALE, 9
+                                                                             * PROG), the knobs' (0..3), the faders' (0..1) */
+static uint8_t settings_daw_stored;                  /* the store has them: they are written back */
+/* the PROG bank's: each pad's program (0..127, shown 1..128) and channel (0 KEYS CH, 1..16), by the pad's number less one
+ * (pad 01 bottom left); kept in favorites row 13, bytes 0..23 */
+static uint8_t settings_daw_prog[16] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15};
+static uint8_t settings_daw_pch[16];
+static uint8_t settings_daw_progs_stored;            /* the store has them: they are written back */
+static uint32_t daw_lat[8];                          /* the last second's latency figures (sd_midi_lat) */
+#define DAW_LOCAL_OFF() (daw_active != 0u)
+#define SAADET_DAW 1                                  /* (storage.c: the write path refuses while it is on) */
+#else
+#define DAW_LOCAL_OFF() 0
 #endif
 #define PROJ_TMPL 5                                      /* SLOT 5: the template (project.c tmpl) */
 /* SAVE > PROJECT KNOB 2, BOOT: the project power-on loads (OFF, A..D; OFF or an empty slot: the template, if one is

@@ -4,7 +4,7 @@
  * builds the view every frame and draws it only when it differs from the last one drawn, so a change from anywhere
  * (a knob, the web editor, MIDI) reaches the screen, and an idle frame sends nothing. A view is drawn whole, a band
  * of rows at a time (gfx.c cv_begin_band); the panel gets only the blocks that changed (gfx.c df_diff). */
-enum { VM_PAGE, VM_HOME, VM_POP, VM_REVEAL, VM_BROWSE, VM_SAVE, VM_IMPORT, VM_ERASE, VM_COUNTDOWN };
+enum { VM_PAGE, VM_HOME, VM_POP, VM_REVEAL, VM_BROWSE, VM_SAVE, VM_IMPORT, VM_ERASE, VM_COUNTDOWN, VM_DAW };
 enum { BAR_NONE, BAR_FILL, BAR_BIPOLAR, BAR_TICK, BAR_STEPS };
 enum { KM_KEY, KM_CHORD, KM_NOTE, KM_NOTES };      /* HOME's chord line: the key, a chord, one note, notes */
 #ifdef SAADET_SMK37
@@ -56,6 +56,11 @@ typedef struct {
 #ifdef SAADET_SMK37
     uint8_t strip;                                  /* the strip is a bank's cards: on HOME, for the keyboard */
     struct { uint8_t on, picked, val, pos; } gauge[4];   /* a fader's card: its value's bar, where the fader stands */
+    uint8_t dbank, dnote[16];                       /* DAW mode: the pad bank (8 SCALE, 9 PROG), each pad's note or
+                                                     * program (255 none) */
+    uint16_t dheld, droot;                          /* .. the pads held; SCALE's on the root, PROG's in use */
+    uint8_t dstate_on;                              /* .. the state line says something is on */
+    char drange[32], dlast[40];                     /* .. the bank's notes; what went out last */
 #endif
 } ui_vm_t;
 static void pic_draw(const ui_vm_t *v);             /* ui_pics.c */
@@ -73,7 +78,11 @@ static void vm_header(const ui_vm_t *v)
         return;
     }
     if (v->head[0]) {
-        int32_t x = cv_text(10, 8, TY_HD, v->head, v->mode == VM_HOME || v->mode == VM_BROWSE ? T_THEME : T_TEXT);
+        int32_t x = cv_text(10, 8, TY_HD, v->head, v->mode == VM_HOME || v->mode == VM_BROWSE
+#ifdef SAADET_SMK37
+                            || v->mode == VM_DAW
+#endif
+                            ? T_THEME : T_TEXT);
         int32_t right = v->ndots > 1u ? 216 - 10 * (int32_t)v->ndots : 230, w = text_w(TY_LB, v->tag);
         int32_t room = right - w - 6 - x - 8;
         if (v->tag[0] && v->mode != VM_HOME && (!v->sub[0] || room >= 40)) {   /* (HOME's stands where its octave does; */
@@ -366,6 +375,56 @@ static void vm_draw_countdown(const ui_vm_t *v)
     cv_text_c(120, ty_y(124, TY_PO), TY_PO, v->name, T_TEXT, T_BG);
     cv_text_c(120, 212, TY_TX, "Let go to cancel", T_MID, T_BG);
 }
+#ifdef SAADET_SMK37
+/* DAW mode's screen (daw.c, ui_smk.c smk_daw_view): the pad bank, large, with its pads and their notes (PROG: their
+ * programs) as the pads stand (pad 01 bottom left), the ten banks, what went out last, what is on, and the knobs' or the
+ * faders' cards (PROG, a pad held: its program and channel) */
+static void vm_draw_daw(const ui_vm_t *v)
+{
+    static const char L[10] = {'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'S', 'P'};
+    char s[8];
+    uint32_t i;
+    vm_header(v);
+    if (v->dbank >= 8u) {
+        cv_text(10, 36, TY_NM, v->dbank == 8u ? "SCALE" : "PROG", T_TEXT);
+        cv_text_fit(10, 72, TY_LB, v->drange, T_DIM, T_BG, 220);
+    } else {
+        s[0] = L[v->dbank % 10u];
+        s[1] = 0;
+        cv_text(10, 34, TY_HR, s, T_TEXT);
+        s[1] = '0'; s[2] = '1'; s[3] = '-'; s[4] = L[v->dbank % 10u]; s[5] = '1'; s[6] = '6'; s[7] = 0;
+        cv_text(44, 38, TY_RW, s, T_TEXT);
+        cv_text_fit(44, 62, TY_LB, v->drange, T_DIM, T_BG, 186);
+    }
+    for (i = 0; i < 10u; i++) {                     /* the banks; the one in use underlined */
+        s[0] = L[i];
+        s[1] = 0;
+        cv_text(122 + 12 * (int32_t)i, 38, TY_LB, s, i == v->dbank ? T_THEME : T_MID);
+        if (i == v->dbank)
+            cv_rect(122 + 12 * (int32_t)i, 54, 8, 2, T_THEME);
+    }
+    for (i = 0; i < 16u; i++) {                     /* the pads, as they stand: the top row is pads 09..16 */
+        int32_t x = 9 + 28 * (int32_t)(i % 8u), y = 88 + 24 * (int32_t)(i / 8u);
+        uint32_t held = (v->dheld >> i) & 1u, none = v->dnote[i] == 255u;
+        uint16_t c = held ? T_TEXT : none ? T_LINE : (v->droot >> i) & 1u ? ux_mix(T_BG, T_THEME, 62) : ux_mix(T_BG, T_THEME, 26);
+        cv_rect(x, y, 26, 20, c);
+        if (none)
+            continue;
+        if (v->dbank == 9u) {
+            fmt_int(s, (int32_t)v->dnote[i] + 1);  /* (programs as most hosts count them, 1..128) */
+        } else if (v->dbank == 8u) {
+            str_cpy(s, N_NOTE[v->dnote[i] % 12u], sizeof s);
+            fmt_int(s + str_len(s), (int32_t)(v->dnote[i] / 12u) - 1);
+        } else {
+            fmt_int(s, v->dnote[i]);
+        }
+        cv_text_c(x + 13, y + 4, TY_LB, s, held ? T_BG : T_TEXT, c);
+    }
+    cv_text_fit(10, 140, TY_TX, v->dlast, T_TEXT, T_BG, 220);
+    cv_text_fit(10, 160, TY_LB, v->state, v->dstate_on ? T_THEME : T_DIM, T_BG, 220);
+    vm_cols(v);
+}
+#endif
 static void vm_draw(const ui_vm_t *v)
 {
     uint32_t rows = CV_MAX / 240u, top;
@@ -380,6 +439,9 @@ static void vm_draw(const ui_vm_t *v)
         case VM_IMPORT: vm_draw_import(v); break;
         case VM_ERASE: vm_draw_erase(v); break;
         case VM_COUNTDOWN: vm_draw_countdown(v); break;
+#ifdef SAADET_SMK37
+        case VM_DAW: vm_draw_daw(v); break;
+#endif
         default: vm_draw_page(v); break;
         }
         cv_blit_band(0, 0);

@@ -64,6 +64,40 @@ opens with its own pads: SOUNDS on LIBRARY, CHORDS everywhere else. The header n
 
 The pads take the engine's colour. Dark ember: nothing there. Dim: something there. Full: the one in use. White-blue: happening now.
 
+## DAW mode
+
+Hold `<` and `>` together for a moment: the keyboard becomes a MIDI controller (GLOBAL > DAW's MODE does the same). The
+engines stop and the output goes quiet; everything goes out over USB, the TRS jack and Bluetooth, made in the scan's own tick
+(40 kHz in this mode) and sent before it ends. The same pair, held again, plays the sound that was there before. Every note
+that went out ends at a switch.
+
+| Control | In DAW mode |
+| --- | --- |
+| Keys | Notes on KEYS CH through SCALE (QNT, the scale, ROOT, TRN, DEG), CHORD, ARP and its drone, the latch and the octave, as on HOME. With ARP on, its notes go out, the keys' do not |
+| Pads | Banks A..H: the MPC Sample's default pad notes on PADS CH (A01 = 36, 16 a bank, past 127 round to 0; pad 01 bottom left). SCALE: a degree a pad on KEYS CH, pad 02 on DEG. PROG: a program change a pad, each pad its own program and channel |
+| `<` `>` | The previous or next pad bank, A..H |
+| KNOB BANK + FADER BANK | Held: the pad banks on the top row, SCALE and PROG on the next two pads |
+| K1..K8 | CC on CC CH, four banks (KNOB BANK): 70-77, 102-109, 110-117, 20-27. ABS keeps a value a bank; REL sends 64 + the step |
+| Faders | CC, two banks (FADER BANK): 28-31, 80-83, where the fader stands |
+| FX, CHORD, PARA, BT | CC 118, 119, 15, 9: 127 down, 0 up |
+| NOTE REPEAT | Held: the pads held retrigger at ARP's RATE |
+| SEQ PLAY | MIDI Start and Stop. The clock (24 a beat) goes out while TEMPO's CLOCK is Saadet's own |
+| Wheels, pedal | Pitch bend and CC 1 on KEYS CH; CC 64, the notes it holds waiting for it |
+
+**PROG.** A tap sends the pad's program change; nothing goes out when it is let go. Hold a pad and turn K1 for its program
+(1..128, as most hosts count them; sent as 0..127) and K2 for its channel (KEYS, which follows KEYS CH, or 1..16). Each turn
+sends the new program at once, so you hear where you are; the other knobs do nothing while a pad is held. At first pad 01 is
+program 1 and pad 16 program 16, all on KEYS. The pad that sent a channel's program last stays lit.
+
+The TRS jack sends notes before controllers, only a controller's latest value, real time between any two bytes, and running
+status (a note-off goes as a note-on at velocity 0; RUN ST turns it off). GLOBAL > DAW > LATENCY shows the last second's figures:
+how long USB packets waited for the computer, how long TRS messages took to their last byte, and the tick's cost. USB audio stays
+on.
+
+Nothing is written to the flash while DAW mode is on: a write stops the scan for about 17 ms (measured on an Elite). Settings
+changed meanwhile, the sound and MASTER are saved once the mode is off again. The mode itself is saved as it starts, so AT BOOT
+LAST powers on in it; hold `<` or `>` while switching on to start as a synth instead (a start that failed does the same).
+
 ## Settings
 
 GLOBAL > KEYS has VELOCITY (NORMAL, SOFT, HARD, FIXED), PADS (their brightness) and TRS OUT. GLOBAL > OUTPUT has MASTER.

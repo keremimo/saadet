@@ -433,8 +433,10 @@ def load_package(path, force):
         raise InstallError("badpkg", f"{path}: no Melodee update loader in this package; only Melodee's own "
                                      "packages and the unmodified official V15 (FM-1.fwsc) are installed "
                                      "(--force overrides)")
-    # a Melodee package goes to its own model's loader (ota-FM-1_900, ota-SMK-37 Elite_900, ..)
-    loader = STOCK_LOADER if official else "ota-" + product if LOADER_MARK in raw else None
+    # a Melodee or Saadet package goes to its own model's loader (ota-FM-1_900, ota-SMK-37 Elite_900, ..), whatever its
+    # version: fm1-base's loader answers with three digits, _900, as web/install/flow.js expects ("FM-1_9010004" on
+    # the package, "ota-FM-1_900" in update mode)
+    loader = STOCK_LOADER if official else f"ota-{model_of(product)}_900" if LOADER_MARK in raw else None
     return product, logical_image(raw), loader
 
 

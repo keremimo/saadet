@@ -15,9 +15,9 @@ unit=sys.argv[3] if len(sys.argv)>3 else ''
 optimized=src.with_suffix('.optimized.ll')
 tc('cc','-mcpu=r3','-mfprev1','-ffp-contract=off','-fno-builtin','-O2' if unit else '-Os','-S','-emit-llvm',src,'-o',optimized)
 roots=audio_ram.engine_roots(ROOT/'firmware/src')
-BASE_RAM={'sd_ms','sd_ticks','sd_lock','sd_unlock','sd_watchdog','sd_midi_out'}   # the base's API, resident in SRAM
+BASE_RAM={'sd_ms','sd_ticks','sd_lock','sd_unlock','sd_watchdog','sd_midi_out','sd_daw_input'}   # the base's API, resident in SRAM
 if unit:
-    roots|={'saadet_render','saadet_deadline'}
+    roots|={'saadet_render','saadet_deadline','saadet_daw_tick'}   # (DAW mode: the tick's, daw.c)
     required='saadet_render'
 else:
     roots|=BASE_RAM

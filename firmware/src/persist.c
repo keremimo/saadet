@@ -288,6 +288,9 @@ static int state_autosave(void)
     if (!flash_ok) return 1;
     if (song.playing) return 0;
     int waves = hy_bank_store();                        /* (HYDRA's user waves changed since: 0 when flash has them) */
+    if (!settings_autosave)
+        return waves == 0;                              /* GLOBAL > AUTOSAVE OFF: the state stays as last saved; the user
+                                                         * waves, edits of their own, are kept still */
     state_capture(s);
     if (s->sum == syn_saved && !syn_retry)
         return waves == 0;
@@ -341,16 +344,34 @@ static void persist_boot(void)                    /* before settings_init / pane
 #endif
 }
 
+static void settings_commit(void);
 static void settings_poll(void)
 {
 #if MELODEE_FLASH
-    persist_t p;
     if (!persist_pending || !flash_ok || transport_busy() ||
 #ifdef SAADET_SMK37
-        sounding() ||                              /* a flash write stops the audio: 3 missed renders, measured on an Elite */
+        sounding() ||                              /* a flash write stops the audio: 3 missed renders, measured on an Elite;
+                                                    * and DAW mode writes nothing at all (sound.c) */
 #endif
         (persist_pending == 2u && (uint32_t)(fm1_ms - persist_retry_ms) < 1000u))
         return;
+    settings_commit();
+#endif
+}
+/* the settings into flash now, whatever sounds (DAW mode's switch: its own state, before the scan's fast tick starts) */
+static void settings_save_now(void)
+{
+#if MELODEE_FLASH
+    if (!flash_ok)
+        return;
+    persist_pending = 1;
+    settings_commit();
+#endif
+}
+static void settings_commit(void)
+{
+#if MELODEE_FLASH
+    persist_t p;
     if (template_old()) {                          /* an older firmware's record: never overwritten unasked, and */
         persist_pending = 0;                       /* nothing asks yet (an editor restore accepts it) */
         return;

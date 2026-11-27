@@ -230,6 +230,17 @@ def installs():
     rc, out, err = cli(["--info"], dev)
     ok(rc == 0 and "update loader" in out, "--info: device in update mode")
 
+    # a Saadet package's whole identity: its loader is still fm1-base's ota-FM-1_900, running or resumed
+    sraw = package("FM-1_9010004")
+    simage, sp = I.logical_image(sraw), pkgfile("saadet.fwsc", sraw)
+    dev = FakeFM1(simage, identity="FM-1_9010002", name="Saadet", after_write="FM-1_9010004")
+    rc, out, err = cli([sp, "--yes"], dev)
+    ok(rc == 0 and dev.bad == 0 and dev.upgrades == 2 and "done: the FM-1 runs FM-1_9010004" in out,
+       "install: Saadet FM-1_9010002 -> ota-FM-1_900 -> FM-1_9010004")
+    dev = FakeFM1(simage, identity="ota-FM-1_900", name="Melodee Update", after_write="FM-1_9010004")
+    rc, out, err = cli([sp, "--yes"], dev)
+    ok(rc == 0 and dev.upgrades == 1 and "FM-1_9010004" in out, "install: a Saadet package resumes in ota-FM-1_900")
+
 
 def base():
     """a firmware on felucca-bsp#29 (Melodee on fm1-base): the flash's JEDEC ID after the identity's zeros, read

@@ -104,6 +104,33 @@ static int settings_import(persist_t *p, int length)
     settings_trs_off = p->favorites.factory[15][30] == 0xA9u;
     settings_pad_lights = (p->favorites.factory[15][31] & 0xF8u) == 0xB0u && (p->favorites.factory[15][31] & 7u) <= 4u ? p->favorites.factory[15][31] & 7u : 2u;
     settings_pad_bank = (p->favorites.factory[15][25] & 0xFCu) == 0xC4u ? p->favorites.factory[15][25] & 3u : 0u;
+    {   /* DAW mode's (daw.c): row 13 (the retired SLICE engine's), bytes 24..31, tagged */
+        const uint8_t *d = p->favorites.factory[13] + 24;
+        const uint8_t *r = p->favorites.factory[13];
+        int ok = d[0] == 0xD5u && d[2] >= 1u && d[2] <= 16u && d[3] >= 1u && d[3] <= 16u && d[4] >= 1u && d[4] <= 16u &&
+                 ((d[1] >> 5) & 3u) <= 2u && (d[5] & 15u) <= 9u, pok = d[6] == 0xD6u;
+        for (uint32_t i = 0; i < 16u; ++i)         /* the PROG bank's: bytes 0..15 the programs, the channel's 5th bit on
+                                                    * top; 16..23 the channels' low four, two a byte */
+            pok &= (((r[16u + i / 2u] >> (4u * (i & 1u))) & 15u) | (uint32_t)(r[i] >> 7) << 4) <= 16u;
+        settings_daw_progs_stored = (uint8_t)pok;
+        for (uint32_t i = 0; i < 16u; ++i) {
+            settings_daw_prog[i] = pok ? r[i] & 127u : (uint8_t)i;
+            settings_daw_pch[i] = pok ? (uint8_t)(((r[16u + i / 2u] >> (4u * (i & 1u))) & 15u) | (r[i] >> 7) << 4) : 0u;
+        }
+        settings_daw_stored = (uint8_t)ok;
+        settings_daw_on = ok ? d[1] & 1u : 0u;
+        settings_daw_boot = ok ? (d[1] >> 1) & 1u : 0u;
+        settings_daw_knobs = ok ? (d[1] >> 2) & 1u : 0u;
+        settings_daw_clock = ok ? !((d[1] >> 3) & 1u) : 1u;
+        settings_daw_rs = ok ? !((d[1] >> 4) & 1u) : 1u;
+        settings_daw_press = ok ? (d[1] >> 5) & 3u : 0u;
+        settings_daw_keys = ok ? d[2] : 1u;
+        settings_daw_pads = ok ? d[3] : 10u;
+        settings_daw_cc = ok ? d[4] : 1u;
+        settings_daw_bank = ok ? d[5] & 15u : 0u;
+        settings_daw_kbank = ok ? (d[5] >> 4) & 3u : 0u;
+        settings_daw_fbank = ok ? (d[5] >> 6) & 1u : 0u;
+    }
 #endif
     const uint8_t *costs = p->favorites.factory[8] + 8;
     int cost_tag = costs[0] == 'W' && costs[1] == 1;
@@ -164,6 +191,40 @@ static void settings_export(persist_t *p)
             uint8_t *bank = &p->favorites.factory[15][25];
             if (settings_pad_bank) *bank = (uint8_t)(0xC4u | (settings_pad_bank & 3u));
             else if (*bank >= 0xC5u && *bank <= 0xC7u) *bank = 0u;
+        }
+        {   /* (written once a DAW setting leaves its default, or the store had them: a store never touched keeps its bytes,
+             * and the bits not ours stay as they came) */
+            uint8_t *d = p->favorites.factory[13] + 24;
+            int any = settings_daw_on || settings_daw_boot || settings_daw_knobs || !settings_daw_clock || !settings_daw_rs ||
+                      settings_daw_press || settings_daw_keys != 1u || settings_daw_pads != 10u || settings_daw_cc != 1u ||
+                      settings_daw_bank || settings_daw_kbank || settings_daw_fbank;
+            if (any || settings_daw_stored) {
+                d[0] = 0xD5u;
+                d[1] = (uint8_t)((d[1] & 0x80u) | (settings_daw_on & 1u) | (settings_daw_boot & 1u) << 1 |
+                                 (settings_daw_knobs & 1u) << 2 | (uint32_t)!settings_daw_clock << 3 |
+                                 (uint32_t)!settings_daw_rs << 4 | (settings_daw_press & 3u) << 5);
+                d[2] = settings_daw_keys;
+                d[3] = settings_daw_pads;
+                d[4] = settings_daw_cc;
+                d[5] = (uint8_t)((d[5] & 0x80u) | (settings_daw_bank & 15u) | (settings_daw_kbank & 3u) << 4 |
+                                 (settings_daw_fbank & 1u) << 6);
+                settings_daw_stored = 1;                 /* (written once, always after: back to the defaults is written too) */
+            }
+        }
+        {   /* the PROG bank's programs and channels: row 13, bytes 0..23 (the retired SLICE engine's stars), tagged at 30 */
+            uint8_t *r = p->favorites.factory[13];
+            int any = 0;
+            for (uint32_t i = 0; i < 16u; ++i)
+                any |= settings_daw_prog[i] != i || settings_daw_pch[i];
+            if (any || settings_daw_progs_stored) {
+                for (uint32_t i = 0; i < 16u; ++i) {
+                    uint32_t c = settings_daw_pch[i] <= 16u ? settings_daw_pch[i] : 0u;
+                    r[i] = (uint8_t)((settings_daw_prog[i] & 127u) | (c >> 4) << 7);
+                    r[16u + i / 2u] = (uint8_t)((r[16u + i / 2u] & (0xF0u >> (4u * (i & 1u)))) | (c & 15u) << (4u * (i & 1u)));
+                }
+                r[30] = 0xD6u;
+                settings_daw_progs_stored = 1;
+            }
         }
     }
 #endif

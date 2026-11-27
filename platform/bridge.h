@@ -93,6 +93,16 @@ void sd_master_set(uint32_t q12);
 int32_t sd_k5(int lend);   /* K5 lent (1): its detents since the last call, and it turns no MASTER; 0: MASTER's */
 void sd_smk_config(uint32_t vel, uint32_t trs_off);
 int saadet_sounding(void); /* a note sounding: the base's MASTER save waits, as settings_poll does (a flash write stops the audio) */
+/* DAW mode (firmware/src/daw.c): the scan's fast mode, what it has for the tick (plat.h's plat_daw_in_t, field for
+ * field: platform/app.c checks), the jack's running status, the latency figures, the tick itself */
+typedef struct { uint64_t keys, retrig; uint8_t vel[37]; uint32_t pads, hit; uint8_t pvel[16], press[16], fader[4];
+                 int16_t bend; uint8_t mod, pedal; uint32_t btn; int16_t enc[8]; } sd_daw_in_t;
+void sd_daw(int on);
+void sd_daw_knobs(int on);  /* the knobs are the tick's (CC), not the UI's */
+void sd_daw_input(sd_daw_in_t *s);
+void sd_trs_running(int on);
+void sd_midi_lat(uint32_t *v);
+void saadet_daw_tick(void);
 #endif
 
 void saadet_deadline(uint32_t us,uint32_t budget);

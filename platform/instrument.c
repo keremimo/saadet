@@ -94,7 +94,12 @@ static uint8_t midi_render_timed;
 #define MIDI_TICKS_PER_MS 24000u
 #define MIDI_TIME_NOW() fm1_ticks()
 #define RING_PUBLISH() __asm__ volatile("" ::: "memory")
-static void midi_out_event(uint32_t p){sd_midi_out(p);}
+static void midi_out_event(uint32_t p){
+#ifdef SAADET_SMK37
+    midi_sent_track(p);
+#endif
+    sd_midi_out(p);
+}
 /* Legacy editor framing over fm1-base's SysEx transport, without ota.c. */
 static struct {uint32_t config,resets,up,suspended,rx_pkts;} usb={1,0,1,0};
 
@@ -147,6 +152,14 @@ static void sd_smk_poll(void)
     uint32_t parts=keyboard_parts(),token;
     kb_word_t keys=0,retrig=0;
     sd_smk_read(&s);
+    if(daw_req){  /* DAW mode: the keys, the wheels and the pedal are the scan's tick's (saadet_daw_tick); the UI keeps the rest */
+        smk_in.extra=s.extra;smk_in.pads=s.pads;
+        smk_in.k5+=sd_k5(smk_k5_lent());
+        memcpy(smk_in.vel,s.pad_vel,16);memcpy(smk_in.press,s.pad_press,16);memcpy(smk_in.fader,s.fader,4);
+        smk_pads_poll();
+        sd_smk_config(settings_key_vel,settings_trs_off);
+        return;
+    }
     for(uint32_t i=0;i<37u;i++){
         uint32_t k=i<5u?32u+i:i-5u;
         if((s.keys>>i)&1u)keys|=KB_BIT(k);
@@ -267,6 +280,9 @@ void saadet_init(void)
 void saadet_render(int32_t *out,uint32_t n,uint32_t gain)
 {
     fm1_ms=sd_ms();song.master_q12=(int32_t)gain;
+#ifdef SAADET_SMK37
+    if(daw_render()){memset(out,0,n*2u*sizeof *out);return;}   /* DAW mode: silent; the scan's tick has the notes (daw.c) */
+#endif
 #if MELODEE_DUAL_CORE
     audio_worker_check();
 #endif
@@ -279,6 +295,10 @@ void saadet_render(int32_t *out,uint32_t n,uint32_t gain)
     midi_render_timed=0;
 }
 void saadet_input_only(void){sd_poll();ui_input();}
+#ifdef SAADET_SMK37
+/* DAW mode, from the scan's TIMER5 tick (40 kHz): what the scan saw, as MIDI, before the tick ends (daw.c) */
+void saadet_daw_tick(void){static sd_daw_in_t in;sd_daw_input(&in);daw_tick(&in);}
+#endif
 #ifdef SAADET_SMK37
 int saadet_sounding(void){return sounding();}
 #endif

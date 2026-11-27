@@ -15,7 +15,15 @@ typedef struct { uint8_t kind, id; const char *label; uint8_t sub; } ui_field_t;
 /* the device's settings (kept with the settings, not the sound): screen sleep, the LEDs' level, the voice budget,
  * MIDI THRU */
 #ifdef SAADET_SMK37
-enum { DEV_SLEEP, DEV_LIGHTS, DEV_BUDGET, DEV_THRU, DEV_PART, DEV_VEL, DEV_TRS, DEV_PADS, DEV_MASTER, DEV_N };
+enum { DEV_SLEEP, DEV_LIGHTS, DEV_BUDGET, DEV_THRU, DEV_PART, DEV_VEL, DEV_TRS, DEV_PADS, DEV_MASTER,
+       DEV_DMODE, DEV_DKEYS, DEV_DPADS, DEV_DCC, DEV_DKNOBS, DEV_DPRESS, DEV_DCLOCK, DEV_DRS, DEV_DBOOT, DEV_AUTOSAVE, DEV_N };
+static const char *const N_DMODE[] = {"SYNTH", "DAW"};   /* GLOBAL > DAW (daw.c) */
+static const char *const N_DKNOBS[] = {"ABS", "REL"};
+static const char *const N_DPRESS[] = {"OFF", "POLY", "CHAN"};
+static const char *const N_DBOOT[] = {"LAST", "SYNTH"};
+static void daw_switch(int on);                    /* ui_smk.c: DAW mode in or out */
+static void daw_apply(void);                       /* .. a DAW setting changed while it is on */
+static void midi_sent_flush(void);                 /* daw.c: every note that went out ends */
 #ifndef SMK_MASTER_GET                             /* (the host tests'; the firmware: platform/instrument.c) */
 static uint32_t smk_master_q12 = 2896u;
 #define SMK_MASTER_GET() smk_master_q12
@@ -23,7 +31,7 @@ static uint32_t smk_master_q12 = 2896u;
 #endif
 static const char *const N_KEYVEL[] = {"NORMAL", "SOFT", "HARD", "FIXED"};
 #else
-enum { DEV_SLEEP, DEV_LIGHTS, DEV_BUDGET, DEV_THRU, DEV_PART, DEV_N };
+enum { DEV_SLEEP, DEV_LIGHTS, DEV_BUDGET, DEV_THRU, DEV_PART, DEV_AUTOSAVE, DEV_N };
 #endif
 enum { BL_RADIO, BL_RETRY, BL_PICK, BL_DROP, BL_FORGET, BL_ACTION };
 static const char *const N_SLEEP[] = {"NEVER", "5 MIN", "15 MIN", "30 MIN", "60 MIN"};
@@ -39,7 +47,17 @@ static const param_desc_t DEV_D[DEV_N] = {
     {"TRS OUT", F_ENUM, 0, 1, 1, N_ONOFF, 0},
     {"PAD LIGHTS", F_ENUM, 0, LIGHTS_N - 1, LIGHTS_MID, LIGHTS_NAME, 0},
     {"MASTER", F_INT, 0, 100, 71, 0, "%"},
+    {"MODE", F_ENUM, 0, 1, 0, N_DMODE, 0},
+    {"KEYS CH", F_INT, 1, 16, 1, 0, 0},
+    {"PADS CH", F_INT, 1, 16, 10, 0, 0},
+    {"CC CH", F_INT, 1, 16, 1, 0, 0},
+    {"KNOBS", F_ENUM, 0, 1, 0, N_DKNOBS, 0},
+    {"PRESSURE", F_ENUM, 0, 2, 0, N_DPRESS, 0},
+    {"CLOCK OUT", F_ENUM, 0, 1, 1, N_ONOFF, 0},
+    {"RUNNING STATUS", F_ENUM, 0, 1, 1, N_ONOFF, 0},
+    {"AT BOOT", F_ENUM, 0, 1, 0, N_DBOOT, 0},
 #endif
+    {"AUTOSAVE", F_ENUM, 0, 1, 1, N_ONOFF, 0},           /* the state into flash at rest (persist.c state_autosave) */
 };
 static const param_desc_t *lib_desc(uint32_t id);        /* ui_lib.c: FK_LIB */
 static int32_t lib_get(uint32_t id);
@@ -121,11 +139,23 @@ static int32_t field_get(const ui_field_t *f)
     case FK_HYLAB: return hylab_get(f->id);
     case FK_DEV:
         if (f->id == DEV_PART) return song.sel;
+        if (f->id == DEV_AUTOSAVE) return settings_autosave;
 #ifdef SAADET_SMK37
         if (f->id == DEV_VEL) return settings_key_vel;
         if (f->id == DEV_TRS) return !settings_trs_off;
         if (f->id == DEV_PADS) return settings_pad_lights;
         if (f->id == DEV_MASTER) return (int32_t)((SMK_MASTER_GET() * 100u + 2048u) / 4096u);
+        switch (f->id) {
+        case DEV_DMODE: return daw_req != 0u;
+        case DEV_DKEYS: return settings_daw_keys;
+        case DEV_DPADS: return settings_daw_pads;
+        case DEV_DCC: return settings_daw_cc;
+        case DEV_DKNOBS: return settings_daw_knobs;
+        case DEV_DPRESS: return settings_daw_press;
+        case DEV_DCLOCK: return settings_daw_clock;
+        case DEV_DRS: return settings_daw_rs;
+        case DEV_DBOOT: return settings_daw_boot;
+        }
 #endif
         return f->id == DEV_SLEEP ? (int32_t)scr_get() : f->id == DEV_LIGHTS ? settings_lights :
                f->id == DEV_THRU ? settings_thru : settings_budget;
@@ -256,6 +286,7 @@ static int field_step(const ui_field_t *f, int32_t steps)
     case FK_DEV:                                      /* (as the editor's preferences: saved with the settings) */
         if (f->id == DEV_PART) { track_select((uint32_t)v); break; }   /* (the state's, not a setting) */
         if (f->id == DEV_SLEEP) scr_put((uint32_t)v);
+        else if (f->id == DEV_AUTOSAVE) settings_autosave = (uint8_t)v;
         else if (f->id == DEV_LIGHTS) settings_lights = (uint8_t)v;
         else if (f->id == DEV_THRU) settings_thru = (uint8_t)v;
 #ifdef SAADET_SMK37
@@ -263,6 +294,22 @@ static int field_step(const ui_field_t *f, int32_t steps)
         else if (f->id == DEV_TRS) settings_trs_off = (uint8_t)!v;
         else if (f->id == DEV_PADS) settings_pad_lights = (uint8_t)v;
         else if (f->id == DEV_MASTER) { SMK_MASTER_SET((uint32_t)v * 4096u / 100u); break; }   /* (kept by the base) */
+        else if (f->id == DEV_DMODE) { daw_switch((int)v); break; }   /* (it saves) */
+        else if (f->id >= DEV_DKEYS && f->id <= DEV_DBOOT) {
+            if (f->id <= DEV_DCC && daw_req)
+                midi_sent_flush();                    /* (a channel moves: what sounds on the old one ends first) */
+            switch (f->id) {
+            case DEV_DKEYS: settings_daw_keys = (uint8_t)v; break;
+            case DEV_DPADS: settings_daw_pads = (uint8_t)v; break;
+            case DEV_DCC: settings_daw_cc = (uint8_t)v; break;
+            case DEV_DKNOBS: settings_daw_knobs = (uint8_t)v; break;
+            case DEV_DPRESS: settings_daw_press = (uint8_t)v; break;
+            case DEV_DCLOCK: settings_daw_clock = (uint8_t)v; break;
+            case DEV_DRS: settings_daw_rs = (uint8_t)v; break;
+            default: settings_daw_boot = (uint8_t)v; break;
+            }
+            daw_apply();
+        }
 #endif
         else settings_budget = (int16_t)v;
         settings_save();

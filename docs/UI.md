@@ -28,7 +28,7 @@ exception: holding it is the sustain pedal, and the keys play.
 | ENV | ENV | The engine's own envelopes (P5 filter and amp; FM6 pitch EG; the CZ-1's six 8-stage envelopes; the J106's one ADSR with its VCA mode, VCF amount and polarity; HYDRA's ENV 1 and what it moves), then the common MOD ENV (on HYDRA, AMP ENV: the voice's amplitude). |
 | LFO | LFO | The engine's own LFO (P5 LFO, FM LFO, CZ-1 vibrato, J106 LFO rate, delay and its DCO and VCF depths; HYDRA has the common one alone), the common LFO, and the four-route matrix. HYDRA's macros follow it: MACRO 1–8, each a NAME, its VALUE and up to three destinations with their depths. |
 | EDIT | EDIT | The engine's own panel. P5: oscillators, mixer, filter, poly mod, wheel mod, play. FM6: voice and algorithm, OP1–OP6, macros, function settings. CZ-1: tone, detune, line 1 and line 2. J106: DCO waves and modulation, VCF cutoff and modulation (with the HPF), VCA mode, level and chorus. HYDRA: OSC 1 with mutants 1 and 2, OSC 2 with mutants 3 and 4, OSC 3, the WAVE LAB (its user waves, below), the mixer, FILTER 1, FILTER 2. A value that has no effect on the sound as it stands is shown dim, but you can still edit it. |
-| GLO | GLOBAL | Tempo, output, the parts, tuning, MIDI channels and thru, voice budget, display, erase everything. |
+| GLO | GLOBAL | Tempo, output, the parts, tuning, MIDI channels and thru, voice budget, display, autosave, erase everything. |
 | SAVE | SAVE | Choose a slot, set the name letter by letter (CURSOR, LETTER), and star it if you like. Press SAVE again to store. |
 | ARP | ARP | Pattern and feel. Its LED flashes with the arp's notes. Tap ARP to open it or turn its page. Hold ARP as a sustain pedal that latches, a drone: the notes you play or let go of while it is down keep sounding after you let go of ARP, and the keys play over them, until you press ARP again. That press ends them instead of opening the page, and what you play while still holding it becomes the new drone. Striking a kept note again restarts it, and it stays. With the arp on, the arp keeps playing the kept notes. While notes are kept, HOME shows SUSTAIN and the LED stays lit (with the arp on, it flashes with the arp). Loading another sound ends them. |
 | SEQ | CHORD | Chord, voicing, strum. |
@@ -194,6 +194,12 @@ to cancel. Factory sounds have no DELETE control.
 Deleting clears the saved slot and its favourite. The sound playing keeps playing with its current edits, without
 a saved slot; the next sound in the list does not load automatically. A failed write shows DELETE ERROR and keeps
 the record. There is no undo.
+
+## Autosave
+
+**GLOBAL > AUTOSAVE** (device setting, default ON): the sound playing, its edits and the rest of the state go into the flash a
+few seconds after the last touch, once nothing sounds, and come back at power-on. OFF: they stay as last saved, and power-on
+brings that back. HYDRA's user waves are kept either way.
 
 ## Erasing everything
 

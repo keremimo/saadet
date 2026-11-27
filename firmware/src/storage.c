@@ -225,6 +225,10 @@ static int st_save(uint32_t obj, const void *src, uint32_t len)
     uint32_t seq, base, off;
     int cur, rc;
     st_hdr_t h;
+#ifdef SAADET_DAW
+    if (daw_req)
+        return -10;                                 /* DAW mode: no flash write interrupts it (daw.c); the saves wait */
+#endif
     if (obj >= OBJ_COUNT || st_retired(obj) || len > st_capacity(obj))
         return -1;
     cur = st_current(obj, &h);

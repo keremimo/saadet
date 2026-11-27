@@ -32,6 +32,11 @@ static void lcd_blit(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint1
 static void settings_save(void) {}
 #ifdef SAADET_SMK37
 static uint8_t settings_key_vel, settings_trs_off, settings_pad_lights = 2, settings_pad_bank;
+static uint8_t settings_daw_on, settings_daw_boot, settings_daw_keys = 1, settings_daw_pads = 10, settings_daw_cc = 1;
+static uint8_t settings_daw_press, settings_daw_knobs, settings_daw_clock = 1, settings_daw_rs = 1;
+static uint8_t settings_daw_bank, settings_daw_kbank, settings_daw_fbank, settings_daw_stored;   /* (DAW mode's: params.c) */
+static uint8_t settings_daw_prog[16] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}, settings_daw_pch[16];
+static uint8_t settings_daw_progs_stored;
 #endif
 static uint8_t settings_boot, settings_drumch = 10, settings_thru;  /* (params.c) */
 #define VOICE_BUDGET_DEFAULT 16u

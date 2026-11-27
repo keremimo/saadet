@@ -153,6 +153,12 @@ static int sysex_stage(uint32_t e, const uint8_t *raw, uint32_t count, uint32_t 
 static int sounding(void)                               /* a voice of any part, an ARP note, a latched chord */
 {
     uint32_t k, i;
+#ifdef SAADET_SMK37
+    if (daw_req)                                        /* DAW mode: nothing is written while it is on (a flash write holds
+                                                         * the scan's tick off ~17 ms, measured on the Elite): settings,
+                                                         * the state and the base's MASTER wait until it is off */
+        return 1;
+#endif
     for (k = 0; k < NPART; k++) {
         if (trk[k].arp_note || trk[k].nheld)
             return 1;

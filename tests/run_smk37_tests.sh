@@ -22,8 +22,20 @@ SAADET_REQUIRE_SMK37=1 "$PYTHON" tests/build_targets_test.py
 "$OUT/storage_test"
 "$CC" -O1 -g -w -I"$BASE/bsp/boards/smk37" -I"$BASE/include" "$BASE/tests/smk37_flash_test.c" -o "$OUT/smk37_flash_test"
 "$OUT/smk37_flash_test"
+# DAW mode's part of the board layer (tools/base_overlay.py smk37_daw): the overlaid scan and TRS jack on the host, their
+# registers a plain array (tests/smk_base_stub), the scan's few absolute addresses and its two interrupt instructions
+# rewritten for the host.
+GEN="$OUT/base_gen"
+mkdir -p "$GEN"
+sed -e 's/(\*(volatile uint32_t \*)\(0x[0-9A-Fa-f]*u\))/(*sim_reg(\1))/g' -e 's/__asm__ volatile("cli" ::: "memory");/;/' \
+    -e 's/__asm__ volatile("csync\\n\\tsti" ::: "memory");/;/' "$BASE/bsp/boards/smk37/fm1_input.h" >"$GEN/fm1_input.h"
+cp "$BASE/device/midi_trs_out.c" "$GEN/midi_trs_out.c"
+"$CC" -O1 -g -Wall -Wno-unused-function -fsanitize=address,undefined -Itests/smk_base_stub -I"$GEN" tests/smk_base_daw_test.c \
+    -o "$OUT/smk_base_daw_test"
+"$OUT/smk_base_daw_test" >"$OUT/smk_base_daw_test.log" 2>&1 || { cat "$OUT/smk_base_daw_test.log"; exit 1; }
+echo "ok smk_base_daw_test"
 # The instrument on the SMK's map: its settings, erase and UI suites.
-for name in ui_test ui_erase_test settings_test preferences_compat_test; do
+for name in ui_test ui_erase_test settings_test preferences_compat_test smk_daw_test; do
     "$CC" -O2 -DAUDIO_FRAC_BITS=0 -DSAADET_SMK37=1 -w -Ibuild/gen -Ifirmware/src "tests/$name.c" -lm -pthread -o "$OUT/$name"
     mkdir -p "$OUT/$name.out"
     UI_PNG="$OUT/$name.out" "$OUT/$name" >"$OUT/$name.log" 2>&1 || { cat "$OUT/$name.log"; exit 1; }

@@ -430,6 +430,14 @@ static void ui_input(void)
             kb_mask |= ui_btn_bit(button_of_place(k));
 #endif
     kb_pedal = ui_btn_bit(B_ARP);
+#ifdef SAADET_SMK37
+    if (daw_req) {                               /* DAW mode: FX, CHORD, NOTE REPEAT, PARA, BT and SEQ PLAY are the scan's */
+        uint32_t m = ui_btn_bit(B_FX) | ui_btn_bit(B_ENV) | ui_btn_bit(B_LFO) | ui_btn_bit(B_EDIT) | ui_btn_bit(B_SAVE) |
+                     ui_btn_bit(B_PLAY);         /* tick's (daw.c): CC, Start / Stop, NOTE REPEAT */
+        pressed &= ~m;
+        released &= ~m;
+    }
+#endif
     if (scr_input(pressed, notes)) return;
     for (k = 0; k < NB; k++) {
         if (pressed & ui_btn_bit(k)) ui_button_down(k);
@@ -440,7 +448,8 @@ static void ui_input(void)
     smk_input();
 #endif
 #ifdef SAADET_SMK37
-    if (smk_knobs8()) {                          /* the 8 KNOBS bank: K5 .. K8 are the sound's too */
+    if (smk_knobs8() || smk_daw_editing()) {     /* the 8 KNOBS bank: K5 .. K8 are the sound's too (DAW mode's PROG, a
+                                                  * pad held: every knob is the pad's, smk_knob_taken) */
         if ((s = smk_in.k5)) ui_knob(4u, s);
         if ((s = panel_enc(EN_SELECT))) ui_knob(5u, s);     /* K6 */
         if ((s = panel_enc(EN_ALGO))) ui_knob(6u, s);       /* K7 */
@@ -465,7 +474,7 @@ static void ui_input(void)
         if ((s = panel_enc(EN_K1 + k)))
             ui_knob(k, s);
     ui_timers();
-    autosave_poll(pressed || notes || fm1_in.buttons || fm1_in.notes);
+    autosave_poll(pressed || notes || fm1_in.buttons || fm1_in.notes || panel_moved);   /* (a knob's edit is a touch too) */
 }
 
 /* ------------------------------------------------------------- view --- */
@@ -701,6 +710,12 @@ static void vm_build(ui_vm_t *v)
             fmt_int(v->tag + str_len(v->tag), song.octave);
         }
     }
+#ifdef SAADET_SMK37
+    if (daw_req && uix.place == PL_HOME && !(uix.held < PL_N && uix.reveal)) {   /* DAW mode's screen in HOME's place */
+        smk_daw_view(v);
+        return;
+    }
+#endif
     if (uix.br.on) {                                   /* browsing: the sounds around the one chosen */
         uint32_t n = vm_list_of(v, uix.br.src);
         v->mode = VM_BROWSE;
@@ -900,6 +915,12 @@ static void ui_leds(void)
     led_put(nl, panel.btn[B_OCTUP], song.octave > 0);
 #ifdef SAADET_SMK37
     led_put(nl, panel.btn[B_SEQ], TSEL->p[P_CHRD] != 0);     /* SEQ: a chord type is on */
+    if (daw_req) {                                           /* DAW mode: the CC buttons while down, PLAY while it runs */
+        static const uint8_t CC_B[5] = {B_FX, B_ENV, B_LFO, B_EDIT, B_SAVE};
+        for (k = 0; k < 5u; k++)
+            led_put(nl, panel.btn[CC_B[k]], (fm1_in.buttons & ui_btn_bit(CC_B[k])) != 0u);
+        led_put(nl, panel.btn[B_PLAY], daw.playing != 0u);
+    }
     smk_lights();
 #endif
     led_put(nw, panel.btn[B_SAVE], sx_staged());             /* a dump waits in SAVE */
@@ -958,7 +979,11 @@ static void ui_draw(void)
         if (ui.uboot) {
             if (ui.force) draw_uboot();
         } else {
+#ifdef SAADET_SMK37
+            if (daw_req ? theme_daw() : theme_engine(eng_tint(TSEL->eng_req)))
+#else
             if (theme_engine(eng_tint(TSEL->eng_req)))
+#endif
                 ui.force = 1;
             vm_build(&vm);
             if (ui.force || memcmp(&vm, &last, sizeof vm)) {

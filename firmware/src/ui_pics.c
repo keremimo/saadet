@@ -70,6 +70,34 @@ static void pic_build(ui_vm_t *v, const ui_stop_t *st)
     uint32_t k;
     v->pic = st->pic;
     switch (st->pic) {
+#ifdef SAADET_SMK37
+    case PIC_DAWLAT: {                                    /* DAW mode's latency, the last second (daw_lat) */
+        static const char *const W[2] = {"USB", "TRS"};
+        for (k = 0; k < 2u; k++) {
+            char *o = v->ps[k];
+            str_cpy(o, W[k], sizeof v->ps[k]);
+            if (!daw_req || !daw_lat[3u * k]) {
+                str_cpy(o + 3, "  -", sizeof v->ps[k] - 3u);
+                continue;
+            }
+            str_cpy(o + str_len(o), " MEAN ", sizeof v->ps[k] - str_len(o));
+            fmt_fix(o + str_len(o), (int32_t)(daw_lat[3u * k + 1u] / 10u), 2);
+            str_cpy(o + str_len(o), " MAX ", sizeof v->ps[k] - str_len(o));
+            fmt_fix(o + str_len(o), (int32_t)(daw_lat[3u * k + 2u] / 10u), 2);
+        }
+        if (daw_req) {
+            str_cpy(v->ps[2], "TICK ", sizeof v->ps[2]);
+            fmt_int(v->ps[2] + str_len(v->ps[2]), (int32_t)daw_lat[6]);
+            str_cpy(v->ps[2] + str_len(v->ps[2]), " US GAP ", sizeof v->ps[2] - str_len(v->ps[2]));
+            fmt_int(v->ps[2] + str_len(v->ps[2]), (int32_t)daw_lat[7]);
+            str_cpy(v->ps[2] + str_len(v->ps[2]), " US", sizeof v->ps[2] - str_len(v->ps[2]));
+            str_cpy(v->ps[3], "SCAN 40 KHZ", sizeof v->ps[3]);
+        } else {
+            str_cpy(v->ps[3], "DAW MODE OFF", sizeof v->ps[3]);
+        }
+        break;
+    }
+#endif
 #ifdef SAADET_FM1_BASE
     case PIC_BLE: {
         int state = sd_ble_state();
@@ -580,6 +608,15 @@ static void pic_draw(const ui_vm_t *v)
     case PIC_FMEG: pic_fmeg(v); break;
     case PIC_CZEG: pic_czeg(v); break;
     case PIC_READOUT: pic_readout(v); break;
+#ifdef SAADET_SMK37
+    case PIC_DAWLAT:                                      /* ms: queued until the host took it, or the last byte */
+        cv_text_fit(10, 40, TY_TX, v->ps[0], T_TEXT, T_BG, 220);
+        cv_text_fit(10, 64, TY_TX, v->ps[1], T_TEXT, T_BG, 220);
+        cv_text_fit(10, 96, TY_LB, v->ps[2], T_MID, T_BG, 220);
+        cv_text_fit(10, 116, TY_LB, v->ps[3], T_MID, T_BG, 220);
+        cv_text_fit(10, 150, TY_LB, "MS, THE LAST SECOND", T_DIM, T_BG, 220);
+        break;
+#endif
     case PIC_HYSLOTS: case PIC_HYWAVE: case PIC_HYSPEC: case PIC_HYNAME: hylab_draw(v); break;
     }
 }

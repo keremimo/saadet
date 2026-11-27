@@ -182,6 +182,576 @@ def smk37_linker(source):
     return replace(text, '_app_xip_end = ORIGIN(XIP) + 0x8DFBC;', '_app_xip_end = ORIGIN(XIP) + 0x97FBC;')
 
 
+def replace_once(s, old, new):
+    if s.count(old) != 1:
+        raise ValueError(f"Pinned fm1-base input changed ({s.count(old)} matches): {old[:90]!r}")
+    return s.replace(old, new)
+
+
+def body_at(s, signature, body):
+    """replace the function that starts at `signature` (its exact first line) with `body`"""
+    if s.count(signature) != 1:
+        raise ValueError(f"Pinned fm1-base input changed: {signature[:90]!r}")
+    start = s.index(signature)
+    opening = s.index('{', start)
+    level, end = 1, opening + 1
+    while level:
+        level += (s[end] == '{') - (s[end] == '}')
+        end += 1
+    return s[:start] + body.rstrip() + s[end:]
+
+
+DAW_SCAN_STATE = r'''
+/* Saadet's DAW mode (plat_daw; Saadet docs/smk37-ux/daw-mode.html): the scan at four times the rate (TIMER5 at 40 kHz,
+ * main_fm1.c), a key judged as soon as its second contact's column is read, a button on its first closed reading, the
+ * pads first in the converter's turns and sounded at the peak of their hit, the faders without the smoother. What counts
+ * frames is scaled to keep its time. The converter takes ~40 us (smk_input_start), so it runs every other tick (50 us),
+ * or every fourth if a conversion is ever not done by then. */
+#define FM1_DAW_M 4u                      /* ticks per normal tick */
+#define FM1_DAW_KEY_RELEASE 2u            /* frames (0.8 ms) with both contacts open: the key is up */
+#define FM1_DAW_DEB_RELEASE 13u           /* frames (5.2 ms) open before a pressed button lets go: its bounce ignored */
+#define FM1_DAW_PEAK_N 3u                 /* a pad hit: at most this many readings (1 ms apart), or its first that does
+                                           * not rise */
+static volatile uint8_t fm1_daw;
+static uint8_t fm1__daw_ph, fm1__daw_slot, fm1__daw_br, fm1__daw_conv = 2u;   /* the converter's tick of its turn, the slot
+                                                                               * (0..39), the breath's, ticks a turn */
+static uint8_t fm1__col_keys[FM1_NCOL][6], fm1__col_nkeys[FM1_NCOL], fm1__col_btns[FM1_NCOL][4], fm1__col_nbtns[FM1_NCOL];
+static uint8_t fm1__fdir[4];              /* a fader's last step: 1 up, 2 down (DAW: one more step the same way passes) */
+'''
+
+DAW_KEYS = r'''static void fm1__key(uint32_t k)            /* one key's two contacts (fm1__keys) */
+{
+    uint32_t c1 = FM1_KEY_C1[k], c2 = FM1_KEY_C2[k], st = fm1_in.kst[k];
+    uint32_t s = ((fm1_in.raw[c1 >> 4] >> (c1 & 15u)) & 1u) | ((fm1_in.raw[c2 >> 4] >> (c2 & 15u)) & 1u) << 1;
+    uint32_t on = (uint32_t)fm1__key_held(k);
+    if (s == 2u)
+        s = 3u;
+    if (s == 0u) {
+        if (st == 0u) {
+            fm1_in.kcnt[k] = 0;
+        } else if (++fm1_in.kcnt[k] >= (fm1_daw ? FM1_DAW_KEY_RELEASE : FM1_KEY_RELEASE)) {
+            fm1_in.kcnt[k] = 0;
+            fm1_in.kst[k] = 0;
+            if (on)
+                fm1__key_off(k);
+        }
+        return;
+    }
+    fm1_in.kcnt[k] = 0;
+    if (s == st) {
+        if (on && st == 1u && fm1_in.kopen[k] != 0xFFu)
+            fm1_in.kopen[k]++;
+        return;
+    }
+    if (st == 0u)
+        fm1_in.kt0[k] = fm1_in.ticks;
+    if (s == 3u) {
+        if (!on)
+            fm1__key_strike(k, 0);
+        else if (st == 1u && fm1_in.kopen[k] >= FM1_KEY_RETRIG)
+            fm1__key_strike(k, 1);
+    } else if (st == 3u && on) {
+        fm1_in.kt0[k] = fm1_in.ticks;
+        fm1_in.kopen[k] = 0;
+    }
+    fm1_in.kst[k] = (uint8_t)s;
+}
+static void fm1__keys(void)
+{
+    uint32_t k;
+    for (k = 0; k < FM1_NKEY37; k++)
+        fm1__key(k);
+    for (k = 0; k < FM1_NBTN; k++)
+        fm1__btn(k, (fm1_in.raw[FM1_BTN[k] >> 4] >> (FM1_BTN[k] & 15u)) & 1u);
+}
+/* DAW mode: the keys whose second contact is in column p, and the buttons there, as soon as p is read (a key sounds the
+ * tick its contact is seen, not at the frame's end; its first contact's row is at most a frame old) */
+static void fm1__keys_col(uint32_t p)
+{
+    uint32_t i;
+    for (i = 0; i < fm1__col_nkeys[p]; i++)
+        fm1__key(fm1__col_keys[p][i]);
+    for (i = 0; i < fm1__col_nbtns[p]; i++) {
+        uint32_t b = fm1__col_btns[p][i];
+        fm1__btn(b, (fm1_in.raw[p] >> (FM1_BTN[b] & 15u)) & 1u);
+    }
+}
+
+'''
+
+DAW_TICK = r'''/* DAW mode's turns of the converter (40 slots, two rounds of 20): the pads by address, mux A then B, and one of mux C
+ * after every four; mux C's eight in turn. A pad is read every 20 conversions (1 ms), a fader, a wheel or the pedal
+ * every 40 (2 ms) */
+static inline uint32_t fm1__daw_mux(uint32_t i) { uint32_t q = i % 20u % 5u; return q < 4u ? (q & 1u) : 2u; }
+static inline uint32_t fm1__daw_addr(uint32_t i)
+{
+    uint32_t s = i % 20u, q = s % 5u, g = s / 5u;
+    return q < 4u ? g * 2u + (q >> 1) : (i / 20u) * 4u + g;
+}
+/* DAW mode's tick (fm1_input_tick): the column's keys and buttons judged at once; the converter's turn every
+ * fm1__daw_conv ticks, its mux address held while it converts */
+static void fm1__tick_daw(void)
+{
+    uint32_t p = fm1__tick_col, n = p + 1u == FM1_NCOL ? 0u : p + 1u, g = fm1__led_grp, ph = fm1__daw_ph, addr;
+    fm1_in.ticks++;
+    fm1_in.raw[p] = (uint8_t)fm1__rows();          /* the rows under word p's index, before its latch */
+    fm1__keys_col(p);
+    if (ph == 0u && fm1_an.pend) {
+        uint32_t was = fm1_an.timeouts;
+        fm1__an_take();
+        if (fm1_an.timeouts != was)
+            fm1__daw_conv = 4u;                      /* not done in 50 us: a turn every 100 us from now on */
+    }
+    if (p == 0u) {
+        g = fm1__led_grp = (uint8_t)(g ^ 1u);
+        fm1__commons(g);
+        if (g == 0u && ++fm1__daw_br >= FM1_DAW_M) {  /* (the breath at its own pace) */
+            fm1__daw_br = 0;
+            fm1__breath_frame();
+        }
+    }
+    fm1__sr_latch();
+    if (fm1_an.con && ph == 0u) {
+        fm1__daw_slot = (uint8_t)(fm1__daw_slot + 1u >= 40u ? 0u : fm1__daw_slot + 1u);
+        fm1_an.mux = (uint8_t)fm1__daw_mux(fm1__daw_slot);
+        fm1_an.addr = (uint8_t)fm1__daw_addr(fm1__daw_slot);
+        fm1__an_start();
+    }
+    ph = ph + 1u >= fm1__daw_conv ? 0u : ph + 1u;  /* the next tick's: a new turn takes the next slot's address */
+    addr = ph == 0u ? fm1__daw_addr(fm1__daw_slot + 1u >= 40u ? 0u : fm1__daw_slot + 1u) : fm1_an.addr;
+    fm1__sr_shift(fm1__col_bits(n) | fm1__led_low16(n == 0u ? g ^ 1u : g, n, addr));
+    fm1__tick_col = (uint8_t)n;
+    fm1__daw_ph = (uint8_t)ph;
+    if (n == 0u)
+        fm1__frame();
+}
+'''
+
+DAW_TRS = r'''#define TRS_NQ 64u                                /* notes and the like, in order */
+#define TRS_NC 24u                                /* controllers: the latest value of each */
+#define TRS_STUCK_TICKS 30u                       /* 3 ms at 10 kHz (scaled in DAW mode): a byte should take 0.32 ms */
+#define TRS_STUCK_MAX 4u
+static volatile uint32_t trs_nq[TRS_NQ], trs_nq_t[TRS_NQ], trs_nw, trs_nr;
+static volatile uint32_t trs_cc[TRS_NC], trs_cc_t[TRS_NC], trs_cc_live;
+static volatile uint8_t trs_rt[8];
+static volatile uint32_t trs_rtw, trs_rtr;
+static uint8_t trs_msg[3], trs_mlen, trs_mpos, trs_status, trs_rs = 1;   /* the message going out; running status */
+static uint32_t trs_msg_t;
+static uint32_t trs_bytes, trs_drops;              /* sent; not queued (full) or abandoned */
+static uint32_t trs_lat_n, trs_lat_sum, trs_lat_max;   /* a message: queued to its last byte's start, ticks (plat_midi_lat) */
+static uint8_t trs_wait, trs_stuck, trs_off, trs_user_off;
+'''
+
+DAW_TRS_PUT = r'''void plat_trs_running(int on)                    /* running status: a repeated status byte left out */
+{
+    trs_rs = (uint8_t)(on != 0);
+    trs_status = 0;
+}
+/* a controller's slot (its status, and its number for CC and poly pressure); 0: it waits in order with the notes, as
+ * bank select, the pedals and the channel modes do, whose order with the notes matters */
+static uint32_t trs_key(uint32_t pkt)
+{
+    uint32_t st = (pkt >> 8) & 0xFFu, hi = st >> 4, d1 = (pkt >> 16) & 0x7Fu;
+    if (hi == 0xBu && (d1 == 0u || d1 == 32u || (d1 >= 64u && d1 <= 69u) || d1 >= 120u))
+        return 0u;
+    if (hi == 0xBu || hi == 0xAu)
+        return st | d1 << 8 | 1u << 16;
+    if (hi == 0xDu || hi == 0xEu)
+        return st | 1u << 16;
+    return 0u;
+}
+static void trs_out_put(uint32_t pkt)             /* main loop or the tick, under plat_midi_send's lock */
+{
+    uint32_t n = trs_len(pkt), key, i, free = TRS_NC, now = fm1_ticks();
+    if (!n || trs_off || trs_user_off)
+        return;
+    if ((pkt & 0xFu) == 15u) {                     /* real time: between any two bytes */
+        if (trs_rtw - trs_rtr < 8u) {
+            trs_rt[trs_rtw % 8u] = (uint8_t)(pkt >> 8);
+            RING_PUBLISH();
+            trs_rtw++;
+        } else {
+            trs_drops++;
+        }
+        return;
+    }
+    if ((key = trs_key(pkt))) {
+        for (i = 0; i < TRS_NC; i++) {
+            if ((trs_cc_live >> i) & 1u) {
+                if (trs_key(trs_cc[i]) == key) {
+                    trs_cc[i] = pkt;               /* the newer value, in the older one's place */
+                    return;
+                }
+            } else if (free == TRS_NC) {
+                free = i;
+            }
+        }
+        if (free < TRS_NC) {
+            trs_cc[free] = pkt;
+            trs_cc_t[free] = now;
+            trs_cc_live |= 1u << free;
+            return;
+        }
+    }
+    if (trs_nw - trs_nr >= TRS_NQ) {
+        trs_drops++;
+        return;
+    }
+    trs_nq[trs_nw % TRS_NQ] = pkt;
+    trs_nq_t[trs_nw % TRS_NQ] = now;
+    RING_PUBLISH();
+    trs_nw++;
+}
+/* the next message: the notes first, then the controller waiting longest. Running status leaves out a status byte that
+ * repeats; a note-off goes as a note-on at 0, so notes keep one status. 0: nothing waits */
+static int trs_next(void)
+{
+    uint32_t pkt, st, i, best = TRS_NC;
+    if (trs_nr != trs_nw) {
+        RING_PUBLISH();
+        pkt = trs_nq[trs_nr % TRS_NQ];
+        trs_msg_t = trs_nq_t[trs_nr % TRS_NQ];
+        trs_nr++;
+    } else if (trs_cc_live) {
+        for (i = 0; i < TRS_NC; i++)
+            if (((trs_cc_live >> i) & 1u) && (best == TRS_NC || (int32_t)(trs_cc_t[i] - trs_cc_t[best]) < 0))
+                best = i;
+        pkt = trs_cc[best];
+        trs_msg_t = trs_cc_t[best];
+        trs_cc_live &= ~(1u << best);
+    } else {
+        return 0;
+    }
+    st = (pkt >> 8) & 0xFFu;
+    trs_msg[0] = (uint8_t)st;
+    trs_msg[1] = (uint8_t)(pkt >> 16);
+    trs_msg[2] = (uint8_t)(pkt >> 24);
+    if (trs_rs && (st & 0xF0u) == 0x80u) {
+        st = 0x90u | (st & 15u);
+        trs_msg[0] = (uint8_t)st;
+        trs_msg[2] = 0;
+    }
+    trs_mlen = (uint8_t)trs_len(pkt);
+    trs_mpos = 0;
+    if (st >= 0xF0u)
+        trs_status = 0;                            /* (system common ends running status) */
+    else if (trs_rs && st == trs_status)
+        trs_mpos = 1;
+    else
+        trs_status = (uint8_t)st;
+    return 1;
+}
+static void trs_out_tick(void)                    /* TIMER5: one byte if the UART took the last */
+{
+    if (trs_rtr == trs_rtw && trs_mpos >= trs_mlen && trs_nr == trs_nw && !trs_cc_live)
+        return;
+    if (!fm1_uart1_tx_ready()) {
+        if (++trs_wait < TRS_STUCK_TICKS * (fm1_daw ? FM1_DAW_M : 1u))
+            return;
+        trs_wait = 0;                              /* the UART never took it: the byte goes, and after a few */
+        trs_drops++;                               /* the jack is given up until the next init */
+        if (trs_mpos < trs_mlen)
+            trs_mpos++;
+        else if (trs_rtr != trs_rtw)
+            trs_rtr++;
+        trs_status = 0;
+        if (++trs_stuck >= TRS_STUCK_MAX)
+            trs_off = 1;
+        return;
+    }
+    trs_wait = 0;
+    trs_stuck = 0;
+    if (trs_rtr != trs_rtw) {
+        RING_PUBLISH();
+        fm1_uart1_tx_byte(trs_rt[trs_rtr % 8u]);
+        trs_rtr++;
+        trs_bytes++;
+        return;
+    }
+    if (trs_mpos >= trs_mlen && !trs_next())
+        return;
+    if (trs_mpos + 1u == trs_mlen) {               /* its last byte: from the queue to here */
+        uint32_t d = fm1_ticks() - trs_msg_t;
+        trs_lat_n++;
+        trs_lat_sum += d;
+        if (d > trs_lat_max)
+            trs_lat_max = d;
+    }
+    fm1_uart1_tx_byte(trs_msg[trs_mpos++]);
+    trs_bytes++;
+}'''
+
+DAW_PLAT = r'''
+/* Saadet's DAW mode (fm1_daw, bsp boards/smk37/fm1_input.h): the scan's fast mode, the tick's input, the wheels and the
+ * pedal read in the tick */
+void plat_daw(int on) { fm1_daw = (uint8_t)(on != 0); }
+int plat_daw_on(void) { return fm1_daw; }
+void plat_daw_input(plat_daw_in_t *s, int take_knobs)   /* the TIMER5 tick only: the scan's own context, so no lock */
+{
+    uint32_t i;
+    s->keys = (uint64_t)fm1_in.keys37_lo | (uint64_t)fm1_in.keys37_hi << 32;
+    s->retrig = (uint64_t)fm1_in.keys37_retrig_lo | (uint64_t)fm1_in.keys37_retrig_hi << 32;
+    fm1_in.keys37_retrig_lo = fm1_in.keys37_retrig_hi = 0;
+    for (i = 0; i < FM1_NKEY37; i++)
+        s->vel[i] = fm1_in.key_vel[i];
+    s->pads = fm1_in.pads & 0xFFFFu;
+    s->hit = fm1_in.pads_pressed & 0xFFFFu;
+    fm1_in.pads_pressed = 0;
+    for (i = 0; i < FM1_NPAD; i++) {
+        s->pvel[i] = fm1_in.pad_vel[i];
+        s->press[i] = fm1_in.pad_press[i];
+    }
+    for (i = 0; i < 4u; i++)
+        s->fader[i] = fm1_in.fader[i];
+    s->bend = (int16_t)smk_bend;
+    s->mod = (uint8_t)smk_mod;
+    s->pedal = smk_pedal_down;
+    s->btn = fm1_in.buttons;
+    for (i = 0; i < 8u; i++) {                     /* K1..K8 by the panel's roles and directions, as plat_enc reads
+                                                    * them; K5 the virtual MASTER's knob */
+        static const uint8_t ROLE[8] = {EN_K1, EN_K2, EN_K3, EN_K4, 255u, EN_SELECT, EN_ALGO, EN_PRESET};
+        uint32_t e = ROLE[i] == 255u ? SMK_MASTER_ENC : panel.enc[ROLE[i]] % FM1_NENC;
+        int32_t dir = ROLE[i] == 255u ? 1 : panel.dir[ROLE[i]];
+        s->enc[i] = (int16_t)(take_knobs ? fm1_in.enc_steps[e] * dir : 0);
+        if (take_knobs)
+            fm1_in.enc_steps[e] = 0;
+    }
+}
+static void smk_daw_tick(void)                     /* TIMER5 in DAW mode: the wheels and the pedal each ms, then the app */
+{
+    static uint32_t n;
+    if (++n >= 10u * FM1_DAW_M) {
+        n = 0;
+        smk_analog_poll();
+    }
+    app_daw_tick();
+}
+'''
+
+
+def smk37_daw(work):
+    """Saadet's DAW mode on the SMK-37 (firmware/src/daw.c): the scan at 40 kHz judging each key as its column is read,
+    the pads first in the converter's turns and sounded at their peak, MIDI made and sent inside the scan's tick, the TRS
+    jack's queues (notes before controllers, running status), and the latency figures."""
+    p=work/'bsp/boards/smk37/fm1_input.h';s=p.read_text()
+    s=replace_once(s,'static uint32_t fm1__sr_word_ram;         /* the word the SPI2 DMA reads (RAM) */\n',
+        'static uint32_t fm1__sr_word_ram;         /* the word the SPI2 DMA reads (RAM) */\n'+DAW_SCAN_STATE)
+    s=replace_once(s,'    if (++*c < (on ? FM1_DEB_RELEASE : FM1_DEB_PRESS))\n',
+        '    if (++*c < (on ? (fm1_daw ? FM1_DAW_DEB_RELEASE : FM1_DEB_RELEASE) : (fm1_daw ? 1u : FM1_DEB_PRESS)))\n')
+    s=replace_once(s,'    uint32_t t = 10u + (fm1_in.ticks - fm1_in.kt0[k]), x = t <= 0x3FEu ? 0x3FFu - t : 1u;\n',
+        '    uint32_t d = fm1_in.ticks - fm1_in.kt0[k];\n'
+        '    uint32_t t = 10u + (fm1_daw ? (d + FM1_DAW_M / 2u) / FM1_DAW_M : d), x = t <= 0x3FEu ? 0x3FFu - t : 1u;\n')
+    start=s.index('static void fm1__keys(void)\n{')
+    end=s.index('/* ---- once a frame: the encoders')
+    s=s[:start]+DAW_KEYS+s[end:]
+    s=replace_once(s,'    fm1__keys();\n    for (e = 0; e < FM1_NENC; e++) {','    if (!fm1_daw)\n        fm1__keys();\n    for (e = 0; e < FM1_NENC; e++) {')
+    s=replace_once(s,'++fm1_in.enc_still[e] == FM1_REST_FRAMES &&','++fm1_in.enc_still[e] == (fm1_daw ? FM1_REST_FRAMES * FM1_DAW_M : FM1_REST_FRAMES) &&')
+    s=replace_once(s,'(uint32_t)(fm1_in.frames - fm1_in.enc_dfr[e]) <= FM1_ENC_GO ?',
+        '(uint32_t)(fm1_in.frames - fm1_in.enc_dfr[e]) <= (fm1_daw ? FM1_ENC_GO * FM1_DAW_M : FM1_ENC_GO) ?')
+    s=replace_once(s,'''        if (v > fm1_in.ppeak[p])
+            fm1_in.ppeak[p] = (uint16_t)v;
+        if (++fm1_in.pn[p] < FM1_PAD_PEAK_N)
+            return;
+''','''        if (!fm1_daw || v > fm1_in.ppeak[p]) {        /* (DAW: a reading that does not rise is the peak's end) */
+            if (v > fm1_in.ppeak[p])
+                fm1_in.ppeak[p] = (uint16_t)v;
+            if (++fm1_in.pn[p] < (fm1_daw ? FM1_DAW_PEAK_N : FM1_PAD_PEAK_N))
+                return;
+        }
+''')
+    s=replace_once(s,'        acc += ((int32_t)m * 16 - acc) / 4;\n','        acc += ((int32_t)m * 16 - acc) / (fm1_daw ? 1 : 4);\n')
+    s=replace_once(s,'''        if (n > f + 1u || n + 1u < f || (n != f && (n == 0u || n == 127u)))
+            fm1_in.fader[i] = (uint8_t)n;
+''','''        if (n > f + 1u || n + 1u < f || (n != f && (n == 0u || n == 127u)) ||
+            (fm1_daw && (n == f + 1u ? fm1__fdir[i] == 1u : n + 1u == f && fm1__fdir[i] == 2u))) {
+            if (n != f)
+                fm1__fdir[i] = (uint8_t)(n > f ? 1u : 2u);
+            fm1_in.fader[i] = (uint8_t)n;
+        }
+''')
+    s=replace_once(s,'fm1_in.wheel[w] = (uint16_t)((int32_t)fm1_in.wheel[w] + ((int32_t)v - (int32_t)fm1_in.wheel[w]) / 4);',
+        'fm1_in.wheel[w] = (uint16_t)((int32_t)fm1_in.wheel[w] + ((int32_t)v - (int32_t)fm1_in.wheel[w]) / (fm1_daw ? 2 : 4));')
+    s=replace_once(s,'    fm1__trim_load();\n}','''    for (i = 0; i < FM1_NKEY37; i++) {             /* DAW mode's lists: the keys and buttons each column ends */
+        uint32_t c = FM1_KEY_C2[i] >> 4;
+        if (fm1__col_nkeys[c] < 6u)
+            fm1__col_keys[c][fm1__col_nkeys[c]++] = (uint8_t)i;
+    }
+    for (i = 0; i < FM1_NBTN; i++) {
+        uint32_t c = FM1_BTN[i] >> 4;
+        if (fm1__col_nbtns[c] < 4u)
+            fm1__col_btns[c][fm1__col_nbtns[c]++] = (uint8_t)i;
+    }
+    fm1__trim_load();
+}''')
+    s=replace_once(s,'/* one column per call, from the timer ISR (see top) */\nstatic void fm1_input_tick(void)\n{\n'
+        '    uint32_t p = fm1__tick_col, n = p + 1u == FM1_NCOL ? 0u : p + 1u, g = fm1__led_grp;\n',
+        DAW_TICK+'/* one column per call, from the timer ISR (see top) */\nstatic void fm1_input_tick(void)\n{\n'
+        '    uint32_t p = fm1__tick_col, n = p + 1u == FM1_NCOL ? 0u : p + 1u, g = fm1__led_grp;\n'
+        '    if (fm1_daw) {\n        fm1__tick_daw();\n        return;\n    }\n')
+    p.write_text('/* Saadet DAW mode scan Copyright (C) 2026 Kerem Kilic (Ellic Studio) */\n'+s)
+
+    p=work/'device/midi_trs_out.c';s=p.read_text()
+    start=s.index('#define TRS_RING 256u')
+    end=s.index('static void uart_midi_init(void)')
+    s=s[:start]+DAW_TRS+'\n'+s[end:]
+    start=s.index('static void trs_out_put(uint32_t pkt)')
+    s=body_at(s,'static void trs_out_put(uint32_t pkt)','')
+    s=s[:start]+DAW_TRS_PUT.split('static void trs_out_tick(void)')[0]+s[start:]
+    s=body_at(s,'static void trs_out_tick(void)','static void trs_out_tick(void)'+DAW_TRS_PUT.split('static void trs_out_tick(void)')[1])
+    p.write_text('/* Saadet: the jack\'s queues and running status Copyright (C) 2026 Kerem Kilic (Ellic Studio) */\n'+s)
+
+    p=work/'bsp/chip/usb.c';s=p.read_text()
+    s=replace_once(s,'static void ep1_tx(void)\n{','''static uint32_t usb_lat_t, usb_lat_n, usb_lat_sum, usb_lat_max;   /* Saadet: a packet armed, until the host took it, ticks
+                                                                   * (plat_midi_lat) */
+static void ep1_tx(void)
+{''')
+    s=replace_once(s,'    fm1_usb_ep_send(1, ep1tx, n);\n    sie_wr(S_TXCSR1, sie_rd(S_TXCSR1) | 0x01u);\n    usb.tx_pkts++;\n}\n',
+        '''    fm1_usb_ep_send(1, ep1tx, n);
+    sie_wr(S_TXCSR1, sie_rd(S_TXCSR1) | 0x01u);
+    usb.tx_pkts++;
+    if (!usb_lat_t)
+        usb_lat_t = fm1_ticks() | 1u;
+}
+static void usb_lat_poll(void)                          /* TIMER5, not nested: has the host taken the packet? */
+{
+    uint32_t d;
+    if (!usb_lat_t)
+        return;
+    sie_wr(S_INDEX, 1);
+    if (sie_rd(S_TXCSR1) & 0x01u)
+        return;
+    d = fm1_ticks() - usb_lat_t;
+    usb_lat_t = 0;
+    usb_lat_n++;
+    usb_lat_sum += d;
+    if (d > usb_lat_max)
+        usb_lat_max = d;
+}
+''')
+    p.write_text(s)
+
+    p=work/'device/plat_smk37.c';s=p.read_text()
+    s=replace_once(s,'    return on ? fm1_enc_take(SMK_MASTER_ENC) : 0;\n',
+        '    return on && !fm1_daw ? fm1_enc_take(SMK_MASTER_ENC) : 0;   /* (DAW mode: the tick takes it) */\n')
+    s=replace_once(s,'    smk_analog_poll();\n    if (s) {','    if (!fm1_daw)                                  /* (DAW mode: the tick reads them) */\n        smk_analog_poll();\n    if (s) {')
+    s=replace_once(s,'    if (!smk_pad_dirty)\n        return;\n    smk_pad_dirty = 0;\n','''    if (!smk_pad_dirty)
+        return;
+    if (fm1_daw)                                   /* DAW mode: a hit's peak being read; the frame would drop it */
+        for (i = 0; i < NPADS; i++)
+            if (fm1_in.pst[i] == 1u)
+                return;
+    smk_pad_dirty = 0;
+''')
+    s=s.rstrip()+'\n'+DAW_PLAT
+    p.write_text(s)
+
+    p=work/'bsp/chip/fm1_timer.h';s=p.read_text()
+    s=replace_once(s,'FM1_INLINE void fm1_timer5_ack(void) { FM1_T5_CON |= 0x4000u; }\n',
+        'FM1_INLINE void fm1_timer5_ack(void) { FM1_T5_CON |= 0x4000u; }\n'
+        '/* Saadet: the tick\'s period in 6 MHz counts (DAW mode: 150, 40 kHz), from its ISR right after the ack */\n'
+        'FM1_INLINE void fm1_timer5_period(uint32_t prd) { FM1_T5_PRD = prd; }\n')
+    p.write_text('/* Saadet: the tick\'s period Copyright (C) 2026 Kerem Kilic (Ellic Studio) */\n'+s)
+
+    p=work/'device/main_fm1.c';s=p.read_text()
+    s=replace_once(s,'    fm1_timer5_ack();\n    {\n        uint32_t now = fm1_ticks(), gap','''    fm1_timer5_ack();
+#if PLAT_SMK37
+    {   /* Saadet's DAW mode: the tick at 40 kHz; the dividers below keep USB's 2 kHz poll and the app's 1 kHz tick */
+        static uint8_t rate;
+        if (rate != fm1_daw) {
+            rate = fm1_daw;
+            fm1_timer5_period(rate ? 600u / FM1_DAW_M : 600u);
+            sub = 0;
+        }
+    }
+#endif
+    {
+        uint32_t now = fm1_ticks(), gap''')
+    s=replace_once(s,'    fm1_input_tick();\n#if PLAT_SMK37 && FM1B_TRS\n','''    fm1_input_tick();
+#if PLAT_SMK37
+    if (fm1_daw) {                                  /* DAW mode: the app makes its MIDI from what the scan just saw */
+        in_tick = 1;
+        smk_daw_tick();
+        in_tick = 0;
+    }
+#endif
+#if PLAT_SMK37 && FM1B_TRS
+''')
+    s=replace_once(s,'    if (sub % 5u == 0u) {\n','    if (sub % (fm1_daw ? 5u * FM1_DAW_M : 5u) == 0u) {\n')
+    s=replace_once(s,'#ifdef APP_TICK\n    if (sub == 0u) {','''#if PLAT_SMK37
+    if (fm1_daw && !fm1b_dbg.in_audio && usb.up && usb.config
+#if FELUCCA_USB_HOST
+        && !uh.on
+#endif
+        ) {
+        ep1_tx();                                   /* DAW mode: what the tick queued goes now, not at the next poll */
+        usb_lat_poll();
+    }
+#endif
+#ifdef APP_TICK
+    if (sub == 0u) {''')
+    s=replace_once(s,'    if (++sub == 10u)\n        sub = 0;\n','    if (++sub >= (fm1_daw ? 10u * FM1_DAW_M : 10u))\n        sub = 0;\n')
+    s=replace_once(s,'extern void isr_timer5(void);\n','''extern void isr_timer5(void);
+#if PLAT_SMK37
+void plat_midi_lat(uint32_t *v)                     /* Saadet: the latency figures since the last call (plat.h) */
+{
+    uint32_t f = plat_lock();
+    v[0] = usb_lat_n;
+    v[1] = usb_lat_n ? usb_lat_sum / usb_lat_n / FM1_TICKS_PER_US : 0u;
+    v[2] = usb_lat_max / FM1_TICKS_PER_US;
+#if FM1B_TRS
+    v[3] = trs_lat_n;
+    v[4] = trs_lat_n ? trs_lat_sum / trs_lat_n / FM1_TICKS_PER_US : 0u;
+    v[5] = trs_lat_max / FM1_TICKS_PER_US;
+    trs_lat_n = trs_lat_sum = trs_lat_max = 0;
+#else
+    v[3] = v[4] = v[5] = 0;
+#endif
+    v[6] = t5_run_max;
+    v[7] = t5_gap_max;
+    usb_lat_n = usb_lat_sum = usb_lat_max = 0;
+    plat_unlock(f);
+}
+#endif
+''')
+    p.write_text(s)
+
+    p=work/'include/plat.h';s=p.read_text()
+    s=replace_once(s,"int app_sounding(void);               /* Saadet: a note sounding; MASTER's save waits for quiet */\n",
+        """int app_sounding(void);               /* Saadet: a note sounding; MASTER's save waits for quiet */
+typedef struct {                       /* Saadet's DAW mode: what the scan has, for its tick */
+    uint64_t keys, retrig;             /* the 37 keys held (bit 0 = C3); struck again since the last call */
+    uint8_t vel[37];
+    uint32_t pads, hit;                /* held; hit since the last call */
+    uint8_t pvel[16], press[16], fader[4];
+    int16_t bend;
+    uint8_t mod, pedal;
+    uint32_t btn;                      /* the board's 18 buttons in its own order (bsp boards/smk37/fm1_input.h FM1_BTN) */
+    int16_t enc[8];                    /* K1..K8's detents since the last call, when taken */
+} plat_daw_in_t;
+void plat_daw(int on);                 /* Saadet's DAW mode: the scan at 40 kHz and MIDI from its tick (app_daw_tick) */
+int plat_daw_on(void);
+void plat_daw_input(plat_daw_in_t *s, int take_knobs);   /* the tick only: what the scan has; edges and detents taken */
+void plat_trs_running(int on);         /* the TRS jack's running status (on: a note-off goes as a note-on at velocity 0) */
+void plat_midi_lat(uint32_t *v);       /* since the last call: [0..2] USB packets the host took, their mean and longest
+                                        * wait (us); [3..5] TRS messages, queued to their last byte; [6] the tick's
+                                        * longest run, [7] its longest gap (us) */
+void app_daw_tick(void);               /* the app, from TIMER5 in DAW mode (in_tick: MIDI goes without a lock) */
+""")
+    p.write_text(s)
+
+    p=work/'host/plat_host.c';s=p.read_text()
+    s=replace_once(s,'void plat_master_set(uint32_t q12) { master = q12 > 4096u ? 4096u : q12; }\n',
+        '''void plat_master_set(uint32_t q12) { master = q12 > 4096u ? 4096u : q12; }
+/* Saadet's DAW mode: the scan's fast mode is the board's; the simulator has none */
+void plat_daw(int on) { (void)on; }
+int plat_daw_on(void) { return 0; }
+void plat_daw_input(plat_daw_in_t *s, int take_knobs) { (void)take_knobs; memset(s, 0, sizeof *s); }
+void plat_trs_running(int on) { (void)on; }
+void plat_midi_lat(uint32_t *v) { memset(v, 0, 8u * sizeof *v); }
+''')
+    p.write_text(s)
+
+
 def apply(work, board="fm1", model=None, product="Saadet"):
     smk = board == "smk37"
     if smk:
@@ -214,6 +784,7 @@ static void smk_main_poll(void)''')
                   "int32_t plat_k5_lend(int on);         /* Saadet: on, K5 turns no MASTER; its detents since the last call */\n"
                   "int app_sounding(void);               /* Saadet: a note sounding; MASTER's save waits for quiet */\n")
         p.write_text('/* Saadet K5 lending and the quiet MASTER save Copyright (C) 2026 Kerem Kilic (Ellic Studio) */\n'+s)
+        smk37_daw(work)
     p=work/'tools/build.py';s=p.read_text()
     s=replace(s,'    img = bytearray((OUT / "text.bin").read_bytes())', '    tc("common/bin/objcopy", "-O", "binary", "-j", ".audio_text", elf, OUT / "audio.bin")\n    img = bytearray((OUT / "text.bin").read_bytes())')
     s=replace(s,'    (OUT / (NAME + ".dis")).write_text(dis)', '    (OUT / (NAME + ".dis")).write_text(dis)\n    (OUT / (NAME + ".symbols")).write_text(syms)')

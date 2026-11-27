@@ -1,0 +1,1288 @@
+<title>Saadet DAW Mode</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75,700;85,600;85,700;100,500;100,800&display=swap">
+<style>
+/* Layout: the SMK-37 mocks' workbench (docs/smk37-ux/mocks.html): the 240 x 240 screen at 2x beside the panel. One live
+   surface first, then still scenes, then the maps. Single dark look by choice, as the sheet it joins. DAW mode's hue is a
+   pink no engine uses (P5 coral, FM6 blue, CZ-1 yellow, J106 lilac, HYDRA mint), so the pads never claim a sound. */
+:root {
+  color-scheme: dark;
+  --desk: #121113; --desk-2: #1a191c; --desk-3: #242227; --rule: #312f36;
+  --ink: #ece9f0; --ink-2: #a9a4b3; --ink-3: #6f6a7a;
+  --bg: #050506; --text: #ffffff; --mid: #a3a3ab; --dim: #7a7a84; --faint: #55555e; --fill: #5c5c66;
+  --lit: #4a4a54; --off: #3a3a42; --line: #222227; --well: #1c1c21;
+  --daw: #ff5ca8; --p5: #ff6b3d; --go: #3ddc84;
+  --ember: #4a1f06; --none: #221410; --active: #e8f4ff; --wait: #ff6e00;
+  --ui: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--desk); color: var(--ink); font-family: var(--ui); font-weight: 500;
+  padding-block: 28px 64px; padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+main { max-width: 1120px; margin: 0 auto; }
+h1 { font-size: 30px; font-weight: 800; font-stretch: 100%; margin: 0 0 8px; letter-spacing: -0.01em; text-wrap: balance; }
+h1 span { color: var(--daw); }
+h2 { font-size: 15px; font-weight: 600; font-stretch: 85%; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--ink-2); margin: 52px 0 16px; padding-top: 16px; border-top: 1px solid var(--rule); scroll-margin-top: 16px; }
+h3 { text-wrap: balance; }
+p { max-width: 68ch; line-height: 1.55; color: var(--ink-2); margin: 0 0 10px; }
+p strong, li strong { color: var(--ink); font-weight: 600; }
+.lead { font-size: 16px; }
+.status { display: inline-flex; gap: 8px; align-items: center; font-size: 12px; font-weight: 600; letter-spacing: 0.06em;
+  color: var(--ink-2); background: var(--desk-3); border-radius: 999px; padding: 5px 12px; margin: 4px 0 14px; }
+.status i { width: 8px; height: 8px; border-radius: 4px; background: var(--wait); }
+a { color: var(--daw); }
+code { font-family: var(--mono); font-size: 0.9em; color: var(--ink); }
+ul, ol { padding-left: 20px; color: var(--ink-2); line-height: 1.55; max-width: 74ch; }
+li { margin-bottom: 6px; }
+.toc { display: flex; flex-wrap: wrap; gap: 6px 10px; margin: 14px 0 0; padding: 0; list-style: none; }
+.toc a { color: var(--ink-2); text-decoration: none; font-size: 13px; border: 1px solid var(--rule); border-radius: 999px; padding: 4px 10px; display: inline-block; }
+.toc a:hover, .toc a:focus-visible { color: var(--ink); border-color: var(--ink-3); outline: none; }
+
+/* the screen, as the firmware draws it */
+.shell { width: 480px; height: 480px; border-radius: 10px; overflow: hidden; background: var(--bg); box-shadow: 0 0 0 1px #000, 0 0 0 5px #2a2830; position: relative; max-width: 100%; }
+.screen { width: 240px; height: 240px; position: relative; transform: scale(2); transform-origin: 0 0; background: var(--bg);
+  font-family: var(--ui); color: var(--text); overflow: hidden; }
+.screen * { position: absolute; white-space: nowrap; line-height: 1; margin: 0; }
+.hd { font-size: 14px; font-weight: 800; font-stretch: 100%; }
+.tx { font-size: 14px; font-weight: 500; font-stretch: 100%; }
+.lb { font-size: 13px; font-weight: 600; font-stretch: 85%; }
+.sm { font-size: 10px; font-weight: 600; font-stretch: 85%; }
+.rw { font-size: 18px; font-weight: 600; font-stretch: 85%; }
+.vl { font-size: 22px; font-weight: 700; font-stretch: 75%; }
+.nm { font-size: 32px; font-weight: 700; font-stretch: 75%; }
+.hr { font-size: 46px; font-weight: 700; font-stretch: 75%; letter-spacing: -0.01em; }
+.rect { display: block; }
+
+/* the live surface */
+.live { display: grid; grid-template-columns: 480px minmax(0, 1fr); gap: 24px; padding: 20px; background: var(--desk-2); border-radius: 14px; align-items: start; }
+.col { display: grid; gap: 14px; min-width: 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px 8px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; color: var(--ink-2);
+  background: var(--desk-3); border-radius: 999px; padding: 4px 10px 4px 8px; }
+.chip i { width: 8px; height: 8px; border-radius: 4px; background: #3a373f; display: inline-block; }
+.chip.on { color: var(--ink); } .chip.on i { background: var(--wait); box-shadow: 0 0 6px var(--wait); }
+.chip.go i { background: var(--go); box-shadow: 0 0 6px var(--go); }
+.chip.daw i { background: var(--daw); }
+.lab { font-size: 11px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); margin: 0; }
+.lab b { color: var(--ink-2); font-weight: 600; }
+.pads { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; max-width: 520px; }
+.pad { aspect-ratio: 1; max-width: 100%; border: 0; border-radius: 6px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
+  gap: 1px; padding: 0 0 5px; font: 600 10px/1.1 var(--ui); letter-spacing: 0.02em; color: rgba(255,255,255,0.6);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,0.06), inset 0 -8px 14px rgba(0,0,0,0.25); touch-action: none; user-select: none; -webkit-user-select: none; }
+.pad .ps { font-family: var(--mono); font-size: 9px; opacity: 0.85; }
+button.pad { cursor: pointer; }
+.pad:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.pad.dark-ink { color: rgba(0,0,0,0.62); }
+.pad.faint { color: rgba(255,255,255,0.2); }
+.knobs { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px; max-width: 520px; }
+.knob { display: grid; justify-items: center; gap: 1px; touch-action: none; cursor: ns-resize; border-radius: 8px; padding: 4px 0; user-select: none; -webkit-user-select: none; min-width: 0; }
+.knob:focus-visible { outline: 2px solid var(--daw); outline-offset: 1px; }
+.knob svg { width: 100%; max-width: 46px; height: auto; display: block; }
+.knob b { font-size: 10px; font-weight: 600; letter-spacing: 0.06em; color: var(--ink-2); }
+.knob span { font-family: var(--mono); font-size: 9.5px; color: var(--ink-3); white-space: nowrap; }
+.strip { display: flex; flex-wrap: wrap; gap: 16px 22px; align-items: flex-end; }
+.vgroup { display: grid; justify-items: center; gap: 4px; font-size: 10px; font-weight: 600; letter-spacing: 0.06em; color: var(--ink-3); }
+.vgroup span { font-family: var(--mono); font-weight: 500; letter-spacing: 0; }
+input.vf { writing-mode: vertical-lr; direction: rtl; width: 26px; height: 104px; accent-color: var(--daw); margin: 0; cursor: ns-resize; }
+.btns { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; max-width: 520px; }
+.btn { appearance: none; border: 0; background: var(--desk-3); color: var(--ink-2); font: 600 10px/1.15 var(--ui); letter-spacing: 0.05em;
+  border-radius: 7px; padding: 7px 3px 6px; display: grid; justify-items: center; align-content: start; gap: 4px; cursor: pointer; min-height: 52px;
+  touch-action: none; user-select: none; -webkit-user-select: none; min-width: 0; }
+.btn i { width: 8px; height: 8px; border-radius: 4px; background: #3a373f; }
+.btn em { font-style: normal; font-size: 9px; color: var(--ink-3); font-weight: 600; letter-spacing: 0.04em; }
+.btn.on i { background: var(--wait); box-shadow: 0 0 6px var(--wait); }
+.btn.go i { background: var(--go); box-shadow: 0 0 6px var(--go); }
+.btn.down { background: #34303a; color: var(--ink); }
+.btn:focus-visible, .combo:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.combos { display: flex; flex-wrap: wrap; gap: 8px; }
+.combo { appearance: none; border: 1px solid var(--rule); background: var(--desk); color: var(--ink); font: 600 12px/1.2 var(--ui); letter-spacing: 0.03em;
+  border-radius: 999px; padding: 8px 14px; cursor: pointer; position: relative; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+.combo .fillbar { position: absolute; inset: 0 auto 0 0; width: 0; background: rgba(255,92,168,0.28); }
+.combo span { position: relative; }
+.combo.latched { border-color: var(--daw); }
+.keys { position: relative; height: 86px; display: flex; max-width: 520px; touch-action: none; user-select: none; -webkit-user-select: none; }
+.wk { flex: 1; background: #d9d4de; border-radius: 0 0 4px 4px; margin-right: 1px; cursor: pointer; }
+.wk.on { background: var(--active); box-shadow: inset 0 -6px 0 var(--daw); }
+.wk.mute { background: #8d8893; }
+.bk { position: absolute; top: 0; height: 54px; background: #19171c; border-radius: 0 0 3px 3px; cursor: pointer; box-shadow: 0 0 0 1px #000; }
+.bk.on { background: var(--daw); }
+.bk.mute { background: #3b3740; }
+.sys { display: flex; flex-wrap: wrap; gap: 6px 8px; margin-top: 10px; }
+
+/* the MIDI monitor */
+.monitor { margin-top: 18px; background: var(--bg); border-radius: 10px; padding: 12px 14px 10px; }
+.monhead { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin-bottom: 8px; }
+.mrow { display: grid; grid-template-columns: 84px minmax(0, 1.25fr) minmax(0, 1fr) 40px; gap: 4px 14px; padding: 5px 0;
+  border-top: 1px solid #17161a; font-family: var(--mono); font-size: 12px; align-items: baseline; }
+.mrow .h { color: var(--daw); }
+.mrow .t { color: var(--ink); overflow-wrap: anywhere; }
+.mrow .d { color: var(--ink-3); overflow-wrap: anywhere; }
+.mrow .n { color: var(--ink-3); text-align: right; }
+.mrow.info .h { color: var(--ink-3); }
+.mrow.info .t { color: var(--ink-2); font-family: var(--ui); font-size: 13px; }
+.mrow.fresh .t { color: #fff; }
+
+/* the still scenes */
+.scenes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 392px), 1fr)); gap: 20px; }
+.sc { background: var(--desk-2); border-radius: 14px; padding: 16px; display: grid; gap: 12px; align-content: start; min-width: 0; scroll-margin-top: 16px; }
+.sc .shell { width: 360px; height: 360px; }
+.sc .screen { transform: scale(1.5); }
+.sc h3 { margin: 4px 0 0; font-size: 19px; font-weight: 700; font-stretch: 85%; }
+.sc p { font-size: 14px; margin: 0; }
+.sc .pads { gap: 4px; max-width: 360px; }
+.sc .pad { font-size: 8.5px; padding-bottom: 3px; }
+.sc .pad .ps { font-size: 8px; }
+
+/* tables */
+.tablewrap { overflow-x: auto; max-width: 100%; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--rule); vertical-align: top; color: var(--ink-2); }
+th { color: var(--ink-3); font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; font-weight: 600; }
+.map td:first-child { color: var(--ink); font-weight: 600; white-space: nowrap; }
+table.grid { font-family: var(--mono); font-size: 12px; font-variant-numeric: tabular-nums; width: auto; }
+table.grid th, table.grid td { padding: 6px 7px; text-align: center; }
+table.grid td:first-child, table.grid th:first-child { text-align: left; color: var(--ink); font-family: var(--ui); font-weight: 600; font-size: 13px; }
+table.grid td.wrap { color: var(--daw); }
+table.grid td.root { color: var(--ink); font-weight: 600; }
+.note { font-size: 13px; color: var(--ink-3); margin-top: 8px; }
+.cols2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px 32px; }
+.box { background: var(--desk-2); border-radius: 12px; padding: 16px 18px; min-width: 0; }
+.box h3 { margin: 0 0 8px; font-size: 16px; font-weight: 700; font-stretch: 85%; }
+.box ul { margin: 0; }
+ol.decide { max-width: 82ch; }
+ol.decide li { margin-bottom: 12px; }
+ol.decide li b { color: var(--ink); font-weight: 600; }
+.rec { color: var(--daw); font-weight: 600; }
+.src { font-size: 13px; }
+.src li { margin-bottom: 4px; }
+.big { font-size: 30px; font-weight: 700; font-stretch: 75%; color: var(--daw); margin: 0 0 6px; font-variant-numeric: tabular-nums; }
+.totals { margin-bottom: 12px; }
+.totals .box p:last-child { margin: 0; font-size: 14px; }
+
+@media (max-width: 1000px) { .live { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 560px) {
+  .live { padding: 12px; }
+  .live .shell { width: 288px; height: 288px; }
+  .live .screen { transform: scale(1.2); }
+  .sc .shell { width: 288px; height: 288px; }
+  .sc .screen { transform: scale(1.2); }
+  .pads { gap: 4px; }
+  .pad { font-size: 8px; padding-bottom: 3px; }
+  .pad .ps { font-size: 7.5px; }
+  .btn { font-size: 9px; }
+  .mrow { grid-template-columns: 70px minmax(0, 1fr) 30px; }
+  .mrow .d { grid-column: 2 / 3; grid-row: 2; }
+}
+@media (prefers-reduced-motion: reduce) { .combo .fillbar { transition: none !important; } }
+</style>
+
+<main>
+<h1>DAW mode on the <span>SMK-37</span></h1>
+<p class="status"><i></i>BUILT ON BRANCH daw-mode · 2026-11-27 · NOT ON A UNIT YET, NOTHING MEASURED ON ONE</p>
+<p class="lead">A second way to run Saadet on the SMK-37: as a MIDI controller. The engines stop and the output goes quiet. The keys,
+pads, knobs, faders, wheels, pedal and spare buttons send MIDI. The pads hold eight banks of sixteen, A to H, with the MPC Sample's own
+pad notes. ARP, its drone, the SEQ REC latch and every SCALE mode stay on the keys, so the notes that go out are the notes Saadet would
+have played. Latency comes before everything else: in DAW mode a control becomes MIDI inside the scan's own interrupt and leaves
+from there.</p>
+<ul class="toc">
+  <li><a href="#try">Try it</a></li>
+  <li><a href="#latency">Latency</a></li>
+  <li><a href="#scenes">Scenes</a></li>
+  <li><a href="#controls">Every control</a></li>
+  <li><a href="#scale">Scales</a></li>
+  <li><a href="#pads">Pad notes</a></li>
+  <li><a href="#prog">Program changes</a></li>
+  <li><a href="#cc">CC numbers</a></li>
+  <li><a href="#mpc">With the MPC Sample</a></li>
+  <li><a href="#runs">What stops, what runs</a></li>
+  <li><a href="#decide">For you to decide</a></li>
+  <li><a href="#build">Building it</a></li>
+</ul>
+
+<h2 id="try">Try it</h2>
+<p>Press and hold <strong>&lt; + &gt;</strong> for a second to switch modes. Click a pad (higher on the pad is harder), drag or scroll a knob,
+move a fader, play the keys. <strong>SCALE</strong> cycles the keys' QNT mode here; on the unit it opens the SCALE page as it does now.
+A mouse can hold only one thing, so held gestures stay open until you pick: KNOB BANK and FADER BANK open their picker after half a
+second, and the both-banks chip opens the pad banks.</p>
+<section class="live" aria-label="DAW mode simulator">
+  <div>
+    <div class="shell"><div class="screen" id="scr"></div></div>
+    <div class="sys" id="sys"></div>
+  </div>
+  <div class="col">
+    <p class="lab">Pads <b id="padlab"></b></p>
+    <div class="pads" id="pads"></div>
+    <p class="lab">Knobs K1–K8 <b id="knoblab"></b></p>
+    <div class="knobs" id="knobs"></div>
+    <div class="strip">
+      <div class="strip" id="faders"></div>
+      <div class="strip" id="wheels"></div>
+    </div>
+    <p class="lab">Buttons</p>
+    <div class="btns" id="btns"></div>
+    <div class="combos">
+      <button class="combo" id="combo-mode" type="button"><span class="fillbar" id="combo-fill"></span><span>Hold &lt; + &gt; · 1 s: switch mode</span></button>
+      <button class="combo" id="combo-pads" type="button"><span>KNOB BANK + FADER BANK: pad banks</span></button>
+    </div>
+    <p class="lab">Keys C3–C6 <b id="keylab"></b></p>
+    <div class="keys" id="keys"></div>
+  </div>
+</section>
+<div class="monitor" aria-live="polite">
+  <div class="monhead"><p class="lab">MIDI out <b>· USB, the TRS jack and Bluetooth</b></p><p class="lab" id="clocklab"></p></div>
+  <div id="mon"></div>
+</div>
+
+<h2 id="latency">Latency first</h2>
+<p>In DAW mode nothing waits for the screen, the main loop or an audio block. A key, pad, knob, fader or button becomes MIDI inside the
+scan's own interrupt, and the same interrupt hands it to USB and the TRS jack. Every figure here is a worst case read from the code as
+built (fm1-base's SMK-37 layer and Saadet) and checked in the host tests' simulated time. None is measured on a unit yet.</p>
+<div class="cols2 totals">
+  <div class="box"><h3>Key to USB</h3><p class="big">0–1.4 ms</p><p>Synth mode: 0–7.6 ms, plus a UI frame when the main loop is drawing.</p></div>
+  <div class="box"><h3>Pad to USB</h3><p class="big">1–4 ms</p><p>Synth mode: 4.8–12 ms, plus a UI frame.</p></div>
+  <div class="box"><h3>Key to the TRS jack</h3><p class="big">0.64–2.3 ms</p><p>Synth mode: 1–7 ms, and up to about 82 ms more behind a fader sweep already queued.</p></div>
+</div>
+<p class="note"><strong>Measured on the Elite, 2026-11-27</strong> (the base's own tick figures, driven over USB, no keys or pads
+played): in DAW mode the tick ran 40 kHz with its longest run 32 µs and its longest gap 33 µs over 20 s, none over 300 µs; the clock
+out gave exactly 960 clocks in 20 s at 120 BPM. In synth mode the same figures are 42 µs and 271 µs. A flash write used to stop the
+tick for 17 ms; DAW mode now writes nothing.</p>
+<p class="note">The floors. Full-speed USB hands data over at the computer's next IN token, up to 1 ms later. 31,250 baud takes 0.32 ms a
+byte, 0.64 ms for a note with running status. Bluetooth MIDI waits for a connection event: 7.5 ms at best, often 11.25–15 ms as the
+computer sets it, so it stays the slow link.</p>
+<div class="tablewrap">
+<table class="map">
+<tr><th>Stage</th><th>Synth mode</th><th>DAW mode, as built</th></tr>
+<tr><td>Matrix scan</td><td>A 10 kHz tick reads one column; a key is judged at the end of the frame after its column is read: up to two frames, 0–3.2 ms.</td><td>A 40 kHz tick; a key is judged on the tick its second contact's column is read: 0–0.4 ms.</td></tr>
+<tr><td>Key velocity</td><td>Ticks between the two contacts, in the stock's 100 µs unit.</td><td>Microseconds from <code>fm1_ticks</code>, put back into the stock's unit, so the factory curves still apply.</td></tr>
+<tr><td>Pads</td><td>Each pad read every 2.4 ms (one conversion a tick, shared by 24 inputs); velocity after three readings: 4.8–7.2 ms.</td><td>Pads read first, every 1 ms: a conversion takes about 40 µs, so it runs every other 25 µs tick (every fourth if one is ever late). The note goes at the first reading that stops rising, or the third: 1–2 ms after the hit's first reading.</td></tr>
+<tr><td>Pad LEDs</td><td>A colour change sends a 0.8 ms frame on mux B's line; the bottom row's readings meanwhile are dropped.</td><td>No pad frame while a pad is inside its velocity window. A hit's white-blue lights after its note.</td></tr>
+<tr><td>Faders, wheels</td><td>Read every 2.4 ms, median of three, then a 1/4 smoother: about 10 ms to follow a move.</td><td>Read every 2 ms, median of three, no smoother, a dead band that lets one step on the same way: 2–4 ms. The wheels' smoother halved.</td></tr>
+<tr><td>Buttons</td><td>Closed for 2 frames: 3.2–4.8 ms.</td><td>The first closed reading counts, then 5 ms deaf to bounce: 0–0.4 ms.</td></tr>
+<tr><td>Encoders</td><td>Decoded once a frame: 0–1.6 ms.</td><td>0–0.4 ms.</td></tr>
+<tr><td>Key release</td><td>Both contacts open for 3 frames: 4.8–6.4 ms.</td><td>Both open for 0.8 ms, to tune against chatter on the unit.</td></tr>
+<tr><td>Into Saadet</td><td>The main loop's poll, which a UI frame holds up, then the next audio block: 0–2.9 ms more.</td><td>None. The interrupt reads tables the main loop prepares: key to note through QNT, octave and chord; pad to note per bank; control to CC.</td></tr>
+<tr><td>To the USB endpoint</td><td><code>usb_poll</code> at 2 kHz, never inside a render: 0–0.5 ms, longer while the render runs.</td><td>The interrupt arms EP1 itself: microseconds. Notes go into the 64-byte packet before CCs.</td></tr>
+<tr><td>TRS jack</td><td>One 256-byte ring in order, a byte a tick, a status byte every message: 0.96–1.2 ms a message, after whatever is queued.</td><td>Notes and real time first. CCs coalesced (the latest value per controller) and sent only when no note waits. Running status. The next byte as soon as the UART takes it: 0.64 ms a note, at most one message ahead.</td></tr>
+<tr><td>Arp, clock out</td><td>Stepped by the audio block's 0.73 ms control steps.</td><td>The note path runs in the tick at least every 0.1 ms and at once when a key moves: arp steps within 0.1 ms. The clock out within a 25 µs tick.</td></tr>
+</table>
+</div>
+<div class="cols2">
+  <div class="box">
+    <h3>How it gets there</h3>
+    <ul>
+      <li>The render returns silence at once, so its interrupt never holds the scan or USB back, and CPU0's time goes to a scan four
+        times as fast. The tick's cost is on GLOBAL &gt; DAW &gt; LATENCY; at 40 kHz it has to stay well under 25 µs.</li>
+      <li>The scan, the translation and both outputs run in TIMER5's interrupt, where <code>usb_poll</code> already runs, so USB's INDEX
+        register stays unshared.</li>
+      <li>That path and its tables run from RAM. A miss in the XIP flash cache costs time, and while the radio calibrates the flash cannot
+        be read at all. The idle voice arena holds the tables.</li>
+      <li>To check on the unit: the rows settle in 25 µs, the tick's cost, and that USB audio's service (kept, decision 10) does not
+        hold it back.</li>
+    </ul>
+  </div>
+  <div class="box">
+    <h3>Measuring it</h3>
+    <ul>
+      <li>The firmware stamps <code>fm1_ticks</code> when the scan sees an event and when its first byte leaves (EP1 armed, the UART's
+        last byte) and keeps the mean and the longest, shown each second on GLOBAL &gt; DAW &gt; LATENCY with the tick's longest run and
+        gap (<code>plat_midi_lat</code>).</li>
+      <li>A logic analyzer on a key's second-contact row and the TRS TX pin gives contact to wire, end to end.</li>
+      <li>A few hundred raw pad hits, streamed out, fit the short velocity window against the stock three-reading one.</li>
+    </ul>
+  </div>
+</div>
+
+<h2 id="scenes">Scenes</h2>
+<p>The screen as the firmware would draw it, with the pads and the button LEDs. Each scene is one moment.</p>
+<div class="scenes" id="scenelist"></div>
+
+<h2 id="controls">Every control</h2>
+<div class="tablewrap">
+<table class="map">
+<tr><th>SMK-37</th><th>In DAW mode</th><th>Default</th></tr>
+<tr><td>Keys C3–C6</td><td>Notes on KEYS CH, with velocity. They go through OCTAVE, SCALE (QNT, scale, ROOT, TRN, DEG), CHORD, ARP and the latch before they leave. No engine hears them.</td><td>CH 1</td></tr>
+<tr><td>16 pads, banks A–H</td><td>The MPC Sample's pad notes on PADS CH, pad 01 bottom left as on an MPC. Pressure: nothing, poly or channel aftertouch.</td><td>CH 10, bank A</td></tr>
+<tr><td>16 pads, SCALE</td><td>One degree of the scale per pad on KEYS CH, pad 02 on DEG: the layout Saadet's MPC mode reads from Bank H, sent out.</td><td>on the picker's pad 9</td></tr>
+<tr><td>16 pads, PROG</td><td>A program change per pad, each pad with its own program and channel. Hold a pad: K1 its program, K2 its channel. <a href="#prog">Program changes</a>.</td><td>programs 1–16, KEYS CH; the picker's pad 10</td></tr>
+<tr><td>K1–K8</td><td>CC, the knob bank's eight. ABS: the knob keeps a value for each bank and a turn sends the new value. REL: 64 plus the turn's step.</td><td>KNOBS 1: CC 70–77</td></tr>
+<tr><td>Faders 1–4</td><td>CC, the fader bank's four: where the fader is, as it moves. No pickup; the receiver does its own.</td><td>FADERS 1: CC 28–31</td></tr>
+<tr><td>Pitch, mod wheel</td><td>Pitch bend, CC 1 on KEYS CH, as now.</td><td></td></tr>
+<tr><td>Sustain pedal</td><td>CC 64 on KEYS CH; the notes it holds wait for it, as now.</td><td></td></tr>
+<tr><td>&lt; &gt;</td><td>The previous or next pad bank, A to H and round. With a BANK button held, its bank.</td><td></td></tr>
+<tr><td>&lt; + &gt; held</td><td>Into DAW mode, and out again. Every note that went out gets its note-off first.</td><td>the HOLD time</td></tr>
+<tr><td>KNOB BANK</td><td>Tap: the next knob bank, 1–4. Held: the picker, pads 1–4.</td><td></td></tr>
+<tr><td>FADER BANK</td><td>Tap: the next fader bank, 1–2. Held: the picker, pads 1–2.</td><td></td></tr>
+<tr><td>KNOB + FADER BANK held</td><td>The pad banks: the top row A–H, the bottom row's first two pads SCALE and PROG. A tap jumps there. The MPC Sample does the same with PAD BANK and pads 1–8.</td><td></td></tr>
+<tr><td>GLOBAL &gt; DAW</td><td>Three pages. DAW: MODE, KEYS CH, PADS CH, CC CH. DAW OUT: KNOBS (ABS, REL), PRESS (OFF, POLY, CHAN), CLOCK, RUN ST. LATENCY: the last second's figures, and AT BOOT (LAST, SYNTH).</td><td></td></tr>
+<tr><td>ARP</td><td>As now. Held: the drone, ended by the next press. Its notes now go out on KEYS CH; today they reach only the engine.</td><td></td></tr>
+<tr><td>SEQ REC</td><td>The latch, as now.</td><td></td></tr>
+<tr><td>SCALE, SEQ</td><td>The SCALE and CHORD pages, as now. They shape the notes the keys send.</td><td></td></tr>
+<tr><td>SEQ PLAY</td><td>MIDI Start and Stop. Its LED is green while running.</td><td></td></tr>
+<tr><td>OCTAVE − / +</td><td>The keys' octave and the SCALE pads'. Banks A–H keep their notes: a bank is their octave.</td><td></td></tr>
+<tr><td>PATCH</td><td>The DAW screen, in place of HOME.</td><td></td></tr>
+<tr><td>GLOBE</td><td>GLOBAL, with a DAW page of its own.</td><td></td></tr>
+<tr><td>NOTE REPEAT</td><td>Held: the pads held retrigger at ARP's RATE, in time with the clock.</td><td></td></tr>
+<tr><td>FX, CHORD, PARA, BT</td><td>CC buttons: 127 down, 0 up. Their places edit a sound, and there is none.</td><td>CC 118, 119, 15, 9</td></tr>
+<tr><td>TRS jack</td><td>MIDI OUT: everything USB gets, without SysEx.</td><td></td></tr>
+</table>
+</div>
+
+<h2 id="scale">Scales go out as they are</h2>
+<p>The keys reach MIDI through the same <code>kb_map</code> that feeds the engines, so every QNT mode sends exactly the note Saadet would have
+played. The SCALE page, its scales, ROOT, TRN and DEG work as on HOME.</p>
+<div class="tablewrap">
+<table class="map" id="qnttable">
+<tr><th>QNT</th><th>A key sends</th><th>C minor, keys E4 C#4 G#4</th></tr>
+</table>
+</div>
+<p class="note">Microtonal scales (EDO, just, maqam and the rest) send degree addresses, as MIDI OUT does now: note 60 is the root and each
+degree is one note up. A receiver plays them as semitones unless it shares the tuning. Per-note pitch bend could carry the real pitch
+later; the MPC Sample would not use it.</p>
+
+<h2 id="pads">Pad notes</h2>
+<p>The MPC Sample's default program map, from a blank project (<code>tests/fixtures/mpc_sample_pad_notes.h</code> holds banks E–H as
+transcribed; A–D follow the same count, and its review says pad A01 sends C1, note 36). One note up per pad and sixteen per bank. Past
+127 the count wraps to 0, so all 128 pads have a note. Pad 01 is bottom left: on the SMK-37 the bottom row is pads 01–08 and the top
+row 09–16.</p>
+<div class="tablewrap"><table class="grid" id="notegrid"></table></div>
+<p class="note">Pink: the notes that wrapped past 127. The SCALE row shows C minor at octave 0, DEG 1; the root is white.</p>
+
+<h2 id="prog">Program changes</h2>
+<p>The PROG pad bank, after SCALE: each pad sends one program change, from the scan's tick like a pad's note, and nothing when it is
+let go. Every pad keeps its own program and channel. To set one, hold the pad: <strong>K1</strong> turns its program (1–128, as most
+hosts count; it goes out as 0–127, faster turns take bigger steps) and <strong>K2</strong> its channel (KEYS, which follows KEYS CH, or
+1–16). Each turn sends the new program at once, so the receiver follows as you look. While a pad is held the other knobs send nothing.
+The pad that sent each channel's program last stays lit; the screen shows every pad's program as the pads stand, and the held one's two
+cards.</p>
+<div class="tablewrap"><table class="grid">
+<tr><th></th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th><th>8</th></tr>
+<tr><td>Top, pads 09–16</td><td>9</td><td>10</td><td>11</td><td>12</td><td>13</td><td>14</td><td>15</td><td>16</td></tr>
+<tr><td>Bottom, pads 01–08</td><td>1</td><td>2</td><td>3</td><td>4</td><td>5</td><td>6</td><td>7</td><td>8</td></tr>
+</table></div>
+<p class="note">The programs at first, all on KEYS. They are kept with the settings (the retired SLICE engine's favourites row, bytes
+0–23, tagged), and like every setting changed in DAW mode they are written once the mode is off.</p>
+
+<h2 id="cc">CC numbers</h2>
+<p>Every default keeps clear of the controllers that mean something fixed: 0 and 32 bank select, 1 mod, 7 volume, 10 pan, 11 expression,
+64–69 the pedals, 91–101 the effects and data entry, and 120–127 the channel modes. Saadet Studio could re-map them later.</p>
+<div class="tablewrap"><table class="grid" id="ccgrid"></table></div>
+
+<h2 id="mpc">With the MPC Sample</h2>
+<div class="cols2">
+  <div class="box">
+    <h3>Connect</h3>
+    <ul>
+      <li>The SMK-37's TRS MIDI OUT into the MPC Sample's MIDI IN, on its back. The MPC's jacks are 1/8" TRS Type A.</li>
+      <li>Both are USB devices, so a USB cable between them carries nothing. A computer between them works too.</li>
+      <li><strong>To check:</strong> which TRS type the SMK-37 uses. Type B needs an adapter.</li>
+    </ul>
+  </div>
+  <div class="box">
+    <h3>On the MPC Sample (SHIFT + PAD 8, MIDI CONFIG)</h3>
+    <ul>
+      <li>MIDI Port: External.</li>
+      <li>MIDI In Channel: 10, the pads' channel. With All, the keys on 1 fire pads too: C3–C6 are notes 48–84, pads A13 to D01.</li>
+      <li>Pad MIDI In: On.</li>
+      <li>MIDI Sync In: Midi Clock, so it follows Saadet's TEMPO and SEQ PLAY.</li>
+    </ul>
+  </div>
+  <div class="box">
+    <h3>To try on the unit</h3>
+    <ul>
+      <li>The MPC answers incoming notes with the same pad map. Likely, since the program holds one map, but the guide does not say.</li>
+      <li>A note for a bank that is not showing still plays that bank's pad.</li>
+      <li>MIDI Start and Stop move its sequencer when Sync In is Midi Clock.</li>
+    </ul>
+  </div>
+  <div class="box">
+    <h3>What it will not take</h3>
+    <ul>
+      <li>CC. Its guide documents no MIDI learn and no CC map for K1–K3. The knobs and faders are for a DAW.</li>
+      <li>Per-note pitch bend, so microtonal scales arrive as semitones.</li>
+    </ul>
+  </div>
+</div>
+
+<h2 id="runs">What stops, what runs</h2>
+<div class="cols2">
+  <div class="box">
+    <h3>Stops</h3>
+    <ul>
+      <li>The engines, their voices and the audio render with its interrupt. The output is silent.</li>
+      <li>CPU1, the voices' second core.</li>
+      <li>USB audio, if decision 10 goes that way.</li>
+      <li>MIDI IN notes and CC no longer play or edit a sound.</li>
+      <li>Knobs, faders and pads no longer edit or load sounds.</li>
+    </ul>
+  </div>
+  <div class="box">
+    <h3>Keeps running</h3>
+    <ul>
+      <li>The arp, the tempo and the clock out, stepped by the scan's 40 kHz tick instead of the audio block (<code>seq.c</code> steps the arp from the block today).</li>
+      <li>USB audio, if kept (decision 10). The computer's playback through the SMK's output should still be heard: to check.</li>
+      <li>MIDI clock in on TEMPO's CLOCK, for the arp.</li>
+      <li>Saadet Studio, over SysEx.</li>
+      <li>The sound that was playing. Leaving DAW mode plays it again, unsaved edits included.</li>
+    </ul>
+  </div>
+</div>
+
+<h2 id="decide">Decided</h2>
+<p>Built with every recommendation below but the tenth: USB audio stays on in DAW mode for now.</p>
+<ol class="decide">
+  <li><b>The switch.</b> &lt; and &gt; held together for the HOLD time; no gesture uses that pair today. A power-on combination alone
+    would be harder to hit by accident and slower to use. <span class="rec">Recommended: &lt; + &gt; held</span>, also MODE on GLOBAL &gt; DAW.</li>
+  <li><b>Through power-off.</b> Keep DAW mode, or always start as a synth. <span class="rec">Recommended: keep it</span> (AT BOOT LAST); the boot
+    screen and the DAW header say so, so a silent unit never looks broken.</li>
+  <li><b>NOTE REPEAT.</b> A CC button, as drafted, or real note repeat: held pads retrigger at ARP's RATE, in time with the clock.
+    <span class="rec">Recommended: note repeat.</span> The button is printed that way, and the MPC Sample does nothing with CC.</li>
+  <li><b>The SCALE pad bank.</b> On the pad-bank picker's pad 9, as 8 KNOBS sits on the knob picker. <span class="rec">Recommended: yes.</span>
+    It is Saadet's MPC mode turned outward.</li>
+  <li><b>Microtonal scales.</b> Degree addresses only, as MIDI OUT sends them now, or per-note pitch bend as well.
+    <span class="rec">Recommended: degree addresses</span> now; pitch bend only if a receiver needs it.</li>
+  <li><b>Channels.</b> PADS 10 and KEYS 1, with CC on KEYS CH unless CC CH says otherwise. <span class="rec">Recommended as drafted.</span></li>
+  <li><b>Clock out.</b> New for Saadet: F8 at 24 a beat with Start and Stop, only when TEMPO's CLOCK is internal, so it never sends a clock
+    back. <span class="rec">Recommended: on in DAW mode.</span> The TRS jack has no input, so the MPC can only follow.</li>
+  <li><b>Faders.</b> Send where the fader is, with no pickup. <span class="rec">Recommended.</span> DAWs do their own takeover.</li>
+  <li><b>Pressure.</b> <span class="rec">Recommended: off by default.</span> The TRS jack carries about 1,000 three-byte messages a second at 31,250
+    baud, and poly pressure on sixteen pads can fill it.</li>
+  <li><b>USB audio in DAW mode.</b> Off: USB comes back as MIDI only at the switch (about half a second without MIDI, and the computer's
+    playback through the SMK stops), and no audio service runs in the interrupt. Kept: its 1 ms isochronous service stays nested in TIMER5.
+    <span class="rec">Recommended: off. Not built yet:</span> it needs USB to come back with other descriptors at the switch,
+    which cannot be checked without a unit. The render is silent and costs next to nothing meanwhile; the latency figures will
+    say whether the audio service holds the tick back.</li>
+  <li><b>The pad window.</b> The note at the first reading that stops rising, capped at 1.5 ms, or a fixed 1.5 ms. The first is faster on
+    sharp hits and reads velocity from less of the hit. <span class="rec">Recommended: peak or cap</span>, its curve fitted on the unit.</li>
+  <li><b>Running status on TRS.</b> It saves a third of every note's time. Every MIDI receiver must accept it, but the MPC Sample is untried.
+    <span class="rec">Recommended: on</span>, with a GLOBAL &gt; DAW row to turn it off.</li>
+  <li><b>CPU1.</b> Parked, or a scan core that polls the matrix with no timer: about a 0.2 ms frame instead of 0.4. It would share SPI2,
+    the ADC and the MIDI queues with CPU0, and CPU1 has failed to start on this Elite once. <span class="rec">Recommended: parked</span>, and
+    revisited only if the stamps show the tick is the limit.</li>
+</ol>
+
+<h2 id="build">What was built</h2>
+<p>SMK-37 only, behind <code>SAADET_SMK37</code>; the FM-1 build stays as it is. Most of the latency work is fm1-base's. Its SMK-37
+layer is pinned, so those changes go through the board layer's branch (or <code>tools/base_overlay.py</code> until then), not Saadet alone.</p>
+<ul>
+  <li><strong>fm1-base</strong>, <code>bsp/boards/smk37/fm1_input.h</code>: the DAW scan (40 kHz, a key judged on its column, velocity in
+    microseconds, pad-first slots, the peak-or-cap window, eager buttons, the faders' dead band) and a hook that hands each event to the app
+    inside the tick.</li>
+  <li><strong>fm1-base</strong>, <code>device/main_fm1.c</code>: TIMER5's rate and dividers in DAW mode (<code>usb_poll</code>, the 1 kHz app tick); no render.</li>
+  <li><strong>fm1-base</strong>, <code>bsp/chip/usb.c</code>: EP1 armed from the tick as soon as a packet waits, notes ahead of CCs in the
+    packet, and a MIDI-only personality if USB audio goes.</li>
+  <li><strong>fm1-base</strong>, <code>device/midi_trs_out.c</code>: two queues (notes and real time; CCs coalesced), running status, the
+    next byte as soon as the UART takes it (its TX interrupt, or the tick).</li>
+  <li><code>daw.c</code> (new): the tick's work (the keys into the note path, the pads, knobs, faders, wheels, buttons, NOTE REPEAT,
+    pressure, the clock), the render's hand-over, the switch and every note ending on it. <code>ui_smk.c</code>: the switch, the
+    pickers, the lights, the screen's data.</li>
+  <li><code>seq.c</code>: local off; the SCALE pads use <code>scale_degree_map</code>, as <code>midi_map</code> does for Q_MPC.
+    <code>audio.c</code>: no render; CPU1 parked.</li>
+  <li><code>ui.c</code>, <code>ui_view.c</code>, <code>ui_pages.c</code>: the DAW screen and GLOBAL &gt; DAW. <code>settings_persist.c</code>: their bytes.</li>
+  <li><code>tests/ui_test.c</code>, “SMK DAW”: the switch both ways, each bank's notes including the wrap, the SCALE pads in every QNT,
+    knob, fader and button bytes, arp notes out, no voice started, all notes off on a switch. Base tests: the scan's timing on simulated
+    contacts, and the TRS queues' order and running status.</li>
+</ul>
+<p><strong>The PROG bank</strong> (added the same day): <code>daw.c</code> sends a pad's program change in the tick and any the UI
+asks for (<code>daw.prog_send</code>: the tick alone writes MIDI in this mode); <code>ui_smk.c</code> gives a held pad every knob
+(<code>smk_daw_editing</code>); <code>settings_persist.c</code> keeps the 16 programs and channels. Image 612,932 B, data RAM 57,340 B.
+<code>tests/smk_daw_test.c</code> covers the tap, K1 and K2 on a held pad, the limits, the store round trip and a store left untouched.</p>
+<p><strong>Size, measured (Elite):</strong> the image 589,976 → 609,732 B (+19,756), data RAM 55,628 → 57,260 B of 98,304, the
+interrupt's code in SRAM +9,024 B, which leaves the engine arena 60,704 B (its floor 32,768). The FM-1 package still builds and fits.
+<strong>Tests:</strong> <code>tests/smk_daw_test.c</code> (the core and the screens) and <code>tests/smk_base_daw_test.c</code> (the
+overlaid scan and jack, simulated) join <code>tests/run_smk37_tests.sh</code>; every SMK-37 and FM-1 suite passes.
+<strong>On the unit, still owed:</strong> the LATENCY page and a logic analyzer, the Elite into an MPC Sample over TRS, no stuck notes
+after a switch, a fader sweep and a pad roll together on TRS, the pads' velocity with the shorter window.</p>
+
+<h2 id="sources">Sources</h2>
+<ul class="src">
+  <li><a href="https://cdn.inmusicbrands.com/akai/sample/MPC%20Sample%20-%20User%20Guide%20-%20v1.3.0%20%28RevA%29.pdf">MPC Sample User Guide v1.3.0</a>: MIDI CONFIG, PAD BANK, TRS Type A</li>
+  <li><a href="https://www.akaipro.com/guides/mpc-sample/midi_configuration.htm">MPC Sample guide: MIDI configuration</a></li>
+  <li><a href="https://www.soundonsound.com/reviews/akai-mpc-sample">Sound On Sound review of the MPC Sample</a>: the pads send from C1 at A01</li>
+  <li><a href="https://support.akaipro.com/en/support/solutions/articles/69000876967-mpc-sample-frequently-asked-questions">Akai: MPC Sample FAQ</a></li>
+  <li><code>tests/fixtures/mpc_sample_pad_notes.h</code>, <code>assets/scales/README.md</code>: the default program map, banks E–H</li>
+</ul>
+</main>
+
+<script>
+(function () {
+"use strict";
+var C = { bg: "#050506", text: "#ffffff", mid: "#a3a3ab", dim: "#7a7a84", faint: "#55555e", fill: "#5c5c66",
+          lit: "#4a4a54", off: "#3a3a42", line: "#222227", well: "#1c1c21" };
+var DAW = "#ff5ca8", P5 = "#ff6b3d", ACTIVE = "#e8f4ff", NONE = "#221410", EMBER = [0x4a, 0x1f, 0x06];
+function hex(c) { var m = c.match(/#(..)(..)(..)/); return [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)]; }
+function mix(a, b, p) { return "rgb(" + a.map(function (x, i) { return Math.round(x + (b[i] - x) * p / 100); }).join(",") + ")"; }
+function mixHex(a, b, p) { return mix(hex(a), hex(b), p); }
+function padCol(s, hue) {
+  var h = hex(hue || DAW);
+  return s === "off" ? mix(EMBER, EMBER, 0) : s === "none" ? NONE : s === "on" ? mix(EMBER, h, 42) : s === "filled" ? (hue || DAW) : ACTIVE;
+}
+function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+function two(n) { return n < 10 ? "0" + n : "" + n; }
+var NN = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+function nn(n) { return NN[n % 12] + (Math.floor(n / 12) - 1); }
+
+/* ------------------------------------------------------------ the maps --- */
+var BANKS = "ABCDEFGH", SCALE_BANK = 8;
+var KCC = [[70, 71, 72, 73, 74, 75, 76, 77], [102, 103, 104, 105, 106, 107, 108, 109], [110, 111, 112, 113, 114, 115, 116, 117], [20, 21, 22, 23, 24, 25, 26, 27]];
+var FCC = [[28, 29, 30, 31], [80, 81, 82, 83]];
+var CCBTN = { FX: 118, CHORD: 119, PARA: 15, BT: 9 };
+var SC = [0, 2, 3, 5, 7, 8, 10];                       /* C natural minor (SCALE_MASK 0x5ad), ROOT C */
+var QNT = ["off", "snap", "white", "all"];
+function padNum(i) { return i < 8 ? i + 9 : i - 7; }   /* SMK pad index (0..7 top, 8..15 bottom) to MPC pad 01..16 */
+function bankName(b) { return b === SCALE_BANK ? "SCALE" : BANKS[b]; }
+function padName(b, i) { return (b === SCALE_BANK ? "S" : BANKS[b]) + two(padNum(i)); }
+function degMap(st, deg, off) { var c = SC.length, o = Math.floor(deg / c), d = deg - o * c; return 60 + st.root + 12 * o + SC[d] + off; }
+function inScale(st, n) { return SC.indexOf(((n - st.root) % 12 + 12) % 12) >= 0; }
+/* a pad's note; -1 none. A..H: the MPC Sample's map, 36 up, mod 128. SCALE: Saadet's MPC layout, pad 02 on DEG */
+function padNote(st, b, i) {
+  if (b === SCALE_BANK) { var n = degMap(st, padNum(i) - 2 + st.deg - 1, 12 * st.oct); return n < 0 || n > 127 ? -1 : n; }
+  return (36 + 16 * b + padNum(i) - 1) & 127;
+}
+function bankText(b) {
+  var lo = (36 + 16 * b) & 127, hi = (lo + 15) & 127;
+  return hi < lo ? lo + "–127, 0–" + hi : lo + "–" + hi;
+}
+/* a key through QNT, as seq.c kb_map; -1 silent */
+function keyNote(st, n) {
+  var off = 12 * st.oct, m, d, D = [0, -1, 1, -1, 2, 3, -1, 4, -1, 5, -1, 6];
+  if (st.qnt === "off") return clamp(n + off, 0, 127);
+  if (st.qnt === "snap") { m = n + off; for (var g = 12; g-- && !inScale(st, m);) m--; return clamp(m, 0, 127); }
+  if (st.qnt === "white") { d = D[n % 12]; if (d < 0) return -1; m = degMap(st, d + (Math.floor(n / 12) - 5) * 7, off); return m < 0 || m > 127 ? -1 : m; }
+  m = degMap(st, n - 60, off); return m < 0 || m > 127 ? -1 : m;
+}
+function hx(b) { return b.map(function (x) { return (x < 16 ? "0" : "") + x.toString(16).toUpperCase(); }).join(" "); }
+
+function fresh() {
+  return { mode: "daw", bank: 0, kbank: 0, fbank: 0,
+    kv: [[64, 88, 40, 100, 64, 20, 110, 0], [64, 64, 64, 64, 64, 64, 64, 64], [0, 0, 0, 0, 0, 0, 0, 0], [64, 64, 64, 64, 64, 64, 64, 64]],
+    kd: [0, 0, 0, 0, 0, 0, 0, 0], fv: [[96, 64, 32, 0], [0, 0, 0, 0]], row: 0, hot: -1, fadersUp: false, fhot: -1,
+    held: {}, keys: {}, latch: false, latched: {}, arp: false, drone: false, droned: {}, oct: 0, playing: false,
+    pick: null, toast: null, page: "home", gpage: 0, last: null, keysCh: 1, padsCh: 10, ccCh: 1, pressure: "off",
+    knobs: "abs", clock: true, rs: true, boot: "last", qnt: "off", root: 0, deg: 1, btnLit: {}, gacc: [0, 0, 0, 0] };
+}
+
+/* ------------------------------------------------------------ the screen --- */
+function el(tag, cls, style, txt) {
+  var e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (style) for (var k in style) e.style[k] = style[k];
+  if (txt != null) e.textContent = txt;
+  return e;
+}
+function rect(s, x, y, w, h, c) { s.appendChild(el("i", "rect", { left: x + "px", top: y + "px", width: w + "px", height: h + "px", background: c })); }
+function text(s, x, y, face, str, c, align) {
+  var o = { top: y + "px", color: c };
+  if (align === "r") o.right = (240 - x) + "px"; else o.left = x + "px";
+  if (align === "c") o.transform = "translateX(-50%)";
+  var e = el("span", face, o, str); s.appendChild(e); return e;
+}
+function disc(s, cx, cy, r, c) { s.appendChild(el("i", "rect", { left: (cx - r) + "px", top: (cy - r) + "px", width: 2 * r + "px", height: 2 * r + "px", borderRadius: r + "px", background: c })); }
+var meas = document.createElement("span");
+function measure(e) {
+  meas.className = e.className;
+  meas.style.cssText = "position:absolute;visibility:hidden;white-space:nowrap;font-family:Archivo,Arial,sans-serif;line-height:1";
+  meas.textContent = e.textContent; document.body.appendChild(meas);
+  var w = meas.offsetWidth; document.body.removeChild(meas); return w;
+}
+function header(s, st, head, sub, headC, tag, dots, dot) {
+  if (st.toast) { text(s, 10, 8, "tx", st.toast, C.text); return; }
+  var h = text(s, 10, 8, "hd", head, headC), x = 10 + measure(h) + 8;
+  if (sub) text(s, x, 8, "tx", sub, C.mid);
+  if (tag) text(s, 230, 9, "lb", tag, headC === C.text ? DAW : headC, "r");
+  if (dots) for (var i = 0; i < dots; i++) disc(s, 227 - 10 * (dots - 1 - i), 16, 3, i === dot ? C.text : C.off);
+}
+function cards(s, cs, hot, hue) {
+  for (var i = 0; i < 4; i++) {
+    var c = cs[i]; if (!c) continue;
+    var x = 7 + 59 * i, isHot = i === hot;
+    text(s, x, 184, "lb", c.l, C.mid);
+    text(s, x, 199, "vl", c.v, isHot ? hue : C.text);
+    rect(s, x, 231, 50, 2, C.line);
+    if (c.a != null) rect(s, x, 231, Math.max(1, Math.round(c.a * 50)), 2, isHot ? hue : C.fill);
+  }
+}
+function tagOf(st) {
+  if (st.pick === "pads") return "PAD BANK";
+  if (st.pick === "knobs") return "KNOB BANK";
+  if (st.pick === "faders") return "FADER BANK";
+  if (st.fadersUp) return "FADERS " + (st.fbank + 1);
+  return "KNOBS " + (st.kbank + 1);
+}
+var GF = [                                          /* as the firmware's GLOBAL > DAW, DAW OUT, LATENCY */
+  [{ l: "MODE", k: "mode", o: ["daw", "synth"], n: { daw: "DAW", synth: "SYNTH" } }, { l: "KEYS CH", k: "keysCh", o: range(1, 16) },
+   { l: "PADS CH", k: "padsCh", o: range(1, 16) }, { l: "CC CH", k: "ccCh", o: range(1, 16) }],
+  [{ l: "KNOBS", k: "knobs", o: ["abs", "rel"], n: { abs: "ABS", rel: "REL" } }, { l: "PRESS", k: "pressure", o: ["off", "poly", "chan"], n: { off: "OFF", poly: "POLY", chan: "CHAN" } },
+   { l: "CLOCK", k: "clock", o: [true, false], n: { "true": "ON", "false": "OFF" } }, { l: "RUN ST", k: "rs", o: [true, false], n: { "true": "ON", "false": "OFF" } }],
+  [{ l: "AT BOOT", k: "boot", o: ["last", "synth"], n: { last: "LAST", synth: "SYNTH" } }]
+];
+var GPAGE = ["DAW", "DAW OUT", "LATENCY"];
+function range(a, b) { var r = []; for (var i = a; i <= b; i++) r.push(i); return r; }
+function fval(st, f) { var v = st[f.k]; return f.n ? f.n[String(v)] : String(v); }
+function qntLine(st) { return "C MIN · " + st.qnt.toUpperCase(); }
+
+function drawDaw(s, st) {
+  header(s, st, "DAW", "PADS CH " + st.padsCh, DAW, tagOf(st));
+  var i, k, y;
+  if (st.pick === "pads") {
+    for (k = 0; k < 9; k++) {
+      var cur = k === st.bank, ink = cur ? C.text : C.mid;
+      y = 32 + k * 16;
+      text(s, 10, y, "lb", k === SCALE_BANK ? "S" : BANKS[k], ink);
+      text(s, 30, y, "lb", k === SCALE_BANK ? "SCALE · " + qntLine(st) + " · KEYS CH" : "NOTES " + bankText(k), ink);
+      if (cur) disc(s, 225, y + 6, 4, DAW);
+    }
+  } else if (st.pick === "knobs" || st.pick === "faders") {
+    var list = st.pick === "knobs" ? KCC : FCC, cb = st.pick === "knobs" ? st.kbank : st.fbank;
+    for (k = 0; k < list.length; k++) {
+      y = 40 + k * 26;
+      text(s, 10, y, "rw", String(k + 1), k === cb ? C.text : C.mid);
+      text(s, 34, y + 3, "lb", "CC " + list[k][0] + "–" + list[k][list[k].length - 1], k === cb ? C.text : C.mid);
+      if (k === cb) disc(s, 225, y + 9, 4, DAW);
+    }
+  } else {
+    var sc = st.bank === SCALE_BANK;
+    if (sc) {
+      text(s, 10, 36, "nm", "SCALE", C.text);
+      text(s, 10, 72, "lb", qntLine(st) + " · DEG " + st.deg + " · KEYS CH " + st.keysCh, C.dim);
+    } else {
+      text(s, 10, 34, "hr", BANKS[st.bank], C.text);
+      text(s, 44, 38, "rw", BANKS[st.bank] + "01–" + BANKS[st.bank] + "16", C.text);
+      text(s, 44, 62, "lb", "NOTES " + bankText(st.bank), C.dim);
+    }
+    for (var b = 0; b < 9; b++) {
+      var bx = 122 + 12 * b;
+      text(s, bx, 38, "lb", b === SCALE_BANK ? "S" : BANKS[b], b === st.bank ? DAW : C.mid);
+      if (b === st.bank) rect(s, bx, 54, 8, 2, DAW);
+    }
+    for (i = 0; i < 16; i++) {
+      var row = i < 8 ? 0 : 1, x = 9 + (i % 8) * 28, yy = 88 + row * 24, n = padNote(st, st.bank, i), on = st.held[i] != null;
+      var root = sc && n >= 0 && ((n - st.root) % 12 + 12) % 12 === 0;
+      rect(s, x, yy, 26, 20, on ? ACTIVE : n < 0 ? C.line : root ? mixHex(C.bg, DAW, 62) : mixHex(C.bg, DAW, 26));
+      text(s, x + 13, yy + 5, "sm", n < 0 ? "–" : sc ? nn(n) : String(n), on ? "#2a3340" : n < 0 ? C.faint : C.text, "c");
+    }
+    var a = text(s, 10, 140, "tx", st.last ? st.last.a : "READY", st.last ? C.text : C.dim);
+    if (st.last) text(s, 10 + measure(a) + 8, 140, "tx", st.last.b, C.mid);
+    var parts = [];
+    if (st.qnt !== "off") parts.push(qntLine(st));
+    if (st.arp) parts.push("ARP 1/16");
+    if (st.drone) parts.push("DRONE");
+    if (st.latch) parts.push("LATCH");
+    if (st.oct) parts.push("OCT " + (st.oct > 0 ? "+" : "") + st.oct);
+    if (st.playing) parts.push("PLAYING");
+    text(s, 10, 160, "lb", parts.length ? parts.join(" · ") : "KEYS CH " + st.keysCh + " · CC CH " + st.ccCh, parts.length ? DAW : C.dim);
+  }
+  var cs = [], hot = -1;
+  if (st.fadersUp) {
+    for (i = 0; i < 4; i++) { var fv = st.fv[st.fbank][i]; cs.push({ l: "CC " + FCC[st.fbank][i], v: String(fv), a: fv / 127 }); }
+    hot = st.fhot;
+  } else {
+    for (i = 0; i < 4; i++) {
+      var kk = st.row * 4 + i, kv = st.kv[st.kbank][kk];
+      cs.push(st.knobs === "rel" ? { l: "CC " + KCC[st.kbank][kk], v: (st.kd[kk] > 0 ? "+" : "") + st.kd[kk], a: null }
+                                 : { l: "CC " + KCC[st.kbank][kk], v: String(kv), a: kv / 127 });
+    }
+    hot = st.hot >= 0 && (st.hot >> 2) === st.row ? st.hot & 3 : -1;
+  }
+  cards(s, cs, hot, DAW);
+}
+function drawGlobal(s, st) {
+  header(s, st, "GLOBAL", GPAGE[st.gpage], C.text, null, 3, st.gpage);
+  var i, b;
+  if (st.gpage === 0) {
+    var rows = [["KEYS, SCALE PADS, WHEELS", "CH " + st.keysCh], ["PADS A–H", "CH " + st.padsCh], ["KNOBS, FADERS, BUTTONS", "CH " + st.ccCh]];
+    for (i = 0; i < 3; i++) { text(s, 10, 36 + i * 22, "lb", rows[i][0], C.mid); text(s, 230, 36 + i * 22, "lb", rows[i][1], C.text, "r"); }
+    for (b = 0; b < 8; b++) {
+      var gx = 10 + b * 28;
+      for (var p = 0; p < 16; p++)                    /* MPC order: pad 01 bottom left; the wrapped notes full pink */
+        rect(s, gx + (p % 4) * 6, 108 + (3 - Math.floor(p / 4)) * 6, 5, 5, 36 + 16 * b + p > 127 ? DAW : mixHex(C.bg, DAW, 34));
+      text(s, gx + 11, 136, "lb", BANKS[b], C.mid, "c");
+      text(s, gx + 11, 152, "sm", String((36 + 16 * b) & 127), C.dim, "c");
+    }
+  } else if (st.gpage === 2) {
+    text(s, 10, 40, "tx", "USB MEAN 0.31 MAX 0.94", C.text);
+    text(s, 10, 64, "tx", "TRS MEAN 0.66 MAX 1.92", C.text);
+    text(s, 10, 96, "lb", "TICK 9 US GAP 31 US", C.mid);
+    text(s, 10, 116, "lb", "SCAN 40 KHZ", C.mid);
+    text(s, 10, 150, "lb", "MS, THE LAST SECOND (EXAMPLE FIGURES)", C.dim);
+  } else {
+    text(s, 10, 34, "lb", "KNOBS", C.mid);
+    text(s, 10, 50, "nm", st.knobs === "abs" ? "ABSOLUTE" : "RELATIVE", C.text);
+    text(s, 10, 90, "lb", st.knobs === "abs" ? "A TURN SENDS THE NEW VALUE" : "A TURN SENDS 64 + ITS STEP", C.dim);
+    text(s, 10, 106, "lb", st.knobs === "abs" ? "A CC IN ON CC CH MOVES IT" : "THE RECEIVER KEEPS THE VALUE", C.dim);
+    text(s, 10, 132, "lb", "CLOCK OUT", C.mid);
+    text(s, 10, 148, "rw", st.clock ? "24 A BEAT · 120 BPM" : "OFF", st.clock ? C.text : C.dim);
+  }
+  cards(s, GF[st.gpage].map(function (f) { return { l: f.l, v: fval(st, f), a: null }; }), -1, DAW);   /* (page 3: AT BOOT alone) */
+}
+function drawSynth(s, st) {
+  header(s, st, "HOME", "PROPHET", P5, null);
+  text(s, 10, 36, "nm", "BRASS ROOM", C.text);
+  text(s, 10, 74, "lb", "042 · FACTORY · C MIN", C.mid);
+  var whites = [0, 2, 4, 5, 7, 9, 11], w = 0, n;
+  for (n = 48; n <= 84; n++) if (whites.indexOf(n % 12) >= 0) { rect(s, 9 + 10 * w, 100, 9, 60, st.keys[n] != null ? P5 : C.well); w++; }
+  w = 0;
+  for (n = 48; n <= 84; n++) {
+    if (whites.indexOf(n % 12) >= 0) { w++; continue; }
+    var x = 9 + 10 * w - 3; rect(s, x - 1, 100, 8, 37, C.bg); rect(s, x, 100, 6, 36, st.keys[n] != null ? P5 : C.off);
+  }
+  cards(s, [{ l: "CUTOFF", v: "72", a: .57 }, { l: "RES", v: "18", a: .14 }, { l: "ENV AMT", v: "40", a: .31 }, { l: "RELEASE", v: "55", a: .43 }], -1, P5);
+}
+function draw(scr, st) {
+  scr.innerHTML = "";
+  if (st.mode !== "daw") drawSynth(scr, st);
+  else if (st.page === "global") drawGlobal(scr, st);
+  else drawDaw(scr, st);
+}
+
+/* --------------------------------------------------------- the hardware --- */
+function padLook(st, i) {
+  var CH = ["OFF", "DIA3", "DIA7", "MAJ", "MIN", "DOM7", "MAJ7", "MIN7"], DG = ["I", "II", "III", "IV", "V", "VI", "VII", "I"];
+  if (st.mode !== "daw") {
+    if (i < 8) return { bg: padCol(i === 1 ? "filled" : "on", P5), name: CH[i], sub: "", cls: i === 1 ? "dark-ink" : "" };
+    var hit = st.held[i] != null;
+    return { bg: hit ? ACTIVE : padCol(i === 8 ? "filled" : "on", P5), name: DG[i - 8], sub: "", cls: hit || i === 8 ? "dark-ink" : "" };
+  }
+  if (st.pick === "pads") {
+    if (i < 8) return { bg: padCol(i === st.bank ? "filled" : "on"), name: BANKS[i], sub: String((36 + 16 * i) & 127), cls: i === st.bank ? "dark-ink" : "" };
+    if (i === 8) return { bg: padCol(st.bank === SCALE_BANK ? "filled" : "on"), name: "SCALE", sub: "KEYS", cls: st.bank === SCALE_BANK ? "dark-ink" : "" };
+    return { bg: NONE, name: "", sub: "", cls: "faint" };
+  }
+  if (st.pick === "knobs" || st.pick === "faders") {
+    var nb = st.pick === "knobs" ? 4 : 2, cb = st.pick === "knobs" ? st.kbank : st.fbank;
+    if (i < nb) return { bg: padCol(i === cb ? "filled" : "on"), name: (st.pick === "knobs" ? "KNOBS " : "FADERS ") + (i + 1), sub: "", cls: i === cb ? "dark-ink" : "" };
+    return { bg: NONE, name: "", sub: "", cls: "faint" };
+  }
+  var n = padNote(st, st.bank, i), held = st.held[i] != null;
+  if (n < 0) return { bg: padCol("off"), name: padName(st.bank, i), sub: "–", cls: "faint" };
+  var sc = st.bank === SCALE_BANK, root = sc && ((n - st.root) % 12 + 12) % 12 === 0;
+  return { bg: held ? ACTIVE : padCol(root ? "filled" : "on"), name: padName(st.bank, i), sub: sc ? nn(n) : String(n), cls: held || root ? "dark-ink" : "" };
+}
+function buildPads(box, st, live) {
+  box.innerHTML = "";
+  var out = [];
+  for (var i = 0; i < 16; i++) {
+    var p = el(live ? "button" : "div", "pad");
+    if (live) { p.type = "button"; }
+    p.appendChild(el("span", "pn")); p.appendChild(el("span", "ps"));
+    box.appendChild(p); out.push(p);
+  }
+  paintPads(out, st);
+  return out;
+}
+function paintPads(els, st) {
+  els.forEach(function (p, i) {
+    var L = padLook(st, i);
+    p.style.background = L.bg; p.className = "pad " + L.cls;
+    p.children[0].textContent = L.name; p.children[1].textContent = L.sub;
+    if (p.tagName === "BUTTON") p.setAttribute("aria-label", "Pad " + padNum(i) + (L.name ? ", " + L.name : "") + (L.sub ? " " + L.sub : ""));
+  });
+}
+function ledChips(box, list) {
+  box.innerHTML = "";
+  list.forEach(function (l) { var c = el("span", "chip " + (l[1] || "")); c.appendChild(el("i")); c.appendChild(document.createTextNode(l[0])); box.appendChild(c); });
+}
+
+/* ------------------------------------------------------------ the scenes --- */
+function scene(o) {
+  var st = fresh(); o.set(st);
+  var card = el("article", "sc"); card.id = o.id;
+  var shell = el("div", "shell"), scr = el("div", "screen"); shell.appendChild(scr); card.appendChild(shell);
+  var pads = el("div", "pads"); card.appendChild(pads);
+  var leds = el("div", "chips"); card.appendChild(leds);
+  card.appendChild(el("h3", null, null, o.title));
+  card.appendChild(el("p", null, null, o.cap));
+  return { card: card, render: function () { draw(scr, st); buildPads(pads, st, false); ledChips(leds, o.leds); } };
+}
+var SCENES = [
+  { id: "enter", title: "< + > held: DAW mode", leds: [["< >", "on"], ["KNOB BANK"], ["FADER BANK"]],
+    cap: "Held for the HOLD time, the pair switches. The toast names the mode, the engines stop, and the pads light bank A in DAW mode's pink. Any note that went out gets its note-off first.",
+    set: function (s) { s.toast = "DAW MODE"; } },
+  { id: "play", title: "Playing bank B", leds: [["KNOB BANK"], ["FADER BANK"]],
+    cap: "B07 struck: note 58 on channel 10 at velocity 96, white-blue while held. The big letter is the bank, the row beside it the nine banks. K2 was the last knob turned, so its card is hot.",
+    set: function (s) { s.bank = 1; s.held[14] = { vel: 96, note: 58 }; s.last = { a: "B07", b: "NOTE 58  VEL 96" }; s.hot = 1; s.kv[0][1] = 88; } },
+  { id: "pickpads", title: "KNOB + FADER BANK held: the pad banks", leds: [["KNOB BANK", "on"], ["FADER BANK", "on"]],
+    cap: "The list replaces the picture: each bank's notes, F wrapping past 127. The top row picks A–H and the first pad of the bottom row picks SCALE. < > walk the list; letting go keeps what is shown.",
+    set: function (s) { s.pick = "pads"; s.bank = 2; } },
+  { id: "bankh", title: "Bank H: past 127 it wraps", leds: [["KNOB BANK"], ["FADER BANK"]],
+    cap: "The MPC Sample's map runs out of notes at F12 and starts again at 0, so G is 4–19 and H is 20–35. Bank H is also the bank Saadet's own MPC mode reads, so an FM-1 in MPC mode would play it as a scale.",
+    set: function (s) { s.bank = 7; s.last = { a: "H01", b: "NOTE 20  VEL 110" }; } },
+  { id: "scalepads", title: "The SCALE pad bank", leds: [["KNOB BANK"], ["FADER BANK"]],
+    cap: "One degree per pad on the keys' channel, pad 02 on DEG, as Saadet's MPC mode lays out an MPC's Bank H. The roots are lit full. Here C minor, octave 0: pad 05 sends F4.",
+    set: function (s) { s.bank = SCALE_BANK; s.qnt = "white"; s.held[12] = { vel: 90, note: 65 }; s.last = { a: "S05", b: "F4  NOTE 65" }; } },
+  { id: "keysscale", title: "The keys through SCALE", leds: [["KNOB BANK"], ["FADER BANK"]],
+    cap: "QNT WHITE, C minor: the white keys walk the scale from C4 and the black keys are silent. E4 sends D#4, note 63, the note the engine would have played. SNAP, ALL and MPC translate the same way.",
+    set: function (s) { s.qnt = "white"; s.last = { a: "E4", b: "→ D#4  NOTE 63" }; } },
+  { id: "faders", title: "A fader moves", leds: [["KNOB BANK"], ["FADER BANK"]],
+    cap: "The cards turn to the fader bank's four for a moment, FADERS 1 in the header. Fader 1 sends CC 28 = 96 at once: no pickup, since the receiver has its own.",
+    set: function (s) { s.fadersUp = true; s.fhot = 0; s.last = { a: "F1", b: "CC 28  96" }; } },
+  { id: "arp", title: "ARP and the latch, kept", leds: [["ARP", "on"], ["SEQ REC", "on"], ["SEQ PLAY", "go"]],
+    cap: "SEQ REC latched C minor's triad and ARP plays it out on channel 1, sixteenths in time with the clock that goes to the MPC. SEQ PLAY sent Start. Held ARP would keep a drone, as now.",
+    set: function (s) { s.arp = true; s.latch = true; s.playing = true; s.latched = { 60: 1, 63: 1, 67: 1 }; s.last = { a: "ARP", b: "NOTE 63  CH 1" }; } },
+  { id: "global", title: "GLOBAL > DAW", leds: [["GLOBE", "on"]],
+    cap: "Three pages. DAW: MODE and the channels (keys, the SCALE pads and the wheels; pads A–H; knobs, faders and buttons). DAW OUT: ABS or REL knobs, pressure, the clock, running status. LATENCY: the last second's figures and AT BOOT. K1–K4 edit them, as on every GLOBAL page.",
+    set: function (s) { s.page = "global"; } }
+];
+var sceneObjs = [];
+(function () {
+  var list = document.getElementById("scenelist");
+  SCENES.forEach(function (o) { var sc = scene(o); list.appendChild(sc.card); sceneObjs.push(sc); });
+})();
+
+/* ------------------------------------------------------------- the live --- */
+var st = fresh();
+var scr = document.getElementById("scr"), padsBox = document.getElementById("pads"), mon = document.getElementById("mon");
+var repT = null;
+var log = [], seq = 0, arpT = null, arpIdx = -1, arpNote = -1, toastT = null, fadeT = null;
+var padEls = buildPads(padsBox, st, true);
+
+function ch(c) { return c - 1; }
+function send(bytes, txt, dest, key) {
+  var top = log[0];
+  if (key && top && top.key === key) { top.h = hx(bytes); top.t = txt; top.d = dest; top.n++; top.s = ++seq; }
+  else { log.unshift({ key: key, h: hx(bytes), t: txt, d: dest, n: 1, s: ++seq }); if (log.length > 10) log.pop(); }
+  renderLog();
+}
+function info(txt) { log.unshift({ info: true, h: "—", t: txt, d: "", n: 1, s: ++seq }); if (log.length > 10) log.pop(); renderLog(); }
+function renderLog() {
+  mon.innerHTML = "";
+  if (!log.length) { var e = el("div", "mrow info"); e.appendChild(el("span", "h", null, "—")); e.appendChild(el("span", "t", null, "Nothing sent yet. Strike a pad.")); mon.appendChild(e); return; }
+  log.forEach(function (r, i) {
+    var e = el("div", "mrow" + (r.info ? " info" : "") + (i === 0 ? " fresh" : ""));
+    e.appendChild(el("span", "h", null, r.h)); e.appendChild(el("span", "t", null, r.t));
+    e.appendChild(el("span", "d", null, r.d)); e.appendChild(el("span", "n", null, r.n > 1 ? "×" + r.n : ""));
+    mon.appendChild(e);
+  });
+}
+function toast(t) { st.toast = t; clearTimeout(toastT); toastT = setTimeout(function () { st.toast = null; renderScreen(); }, 1500); }
+function noteOn(n, vel, c, dest, key) { send([0x90 | ch(c), n, vel], "NOTE ON   ch " + c + "  " + n + "  vel " + vel, dest, key); }
+function noteOff(n, c, dest, key) { send([0x80 | ch(c), n, 0], "NOTE OFF  ch " + c + "  " + n, dest, key); }
+
+/* pads */
+function padDown(i, vel) {
+  if (st.mode !== "daw") { st.held[i] = { vel: vel }; info("Synth: the pad plays " + (i < 8 ? "a chord type" : "a chord on degree " + (i - 7)) + " on PROPHET, not MIDI."); renderAll(); return; }
+  if (st.pick === "pads") { if (i < 9) { st.bank = i === 8 ? SCALE_BANK : i; st.pick = null; setBankLast(); } renderAll(); return; }
+  if (st.pick === "knobs") { if (i < 4) { st.kbank = i; st.pick = null; st.last = { a: "KNOBS " + (i + 1), b: "CC " + KCC[i][0] + "–" + KCC[i][7] }; } renderAll(); return; }
+  if (st.pick === "faders") { if (i < 2) { st.fbank = i; st.pick = null; st.last = { a: "FADERS " + (i + 1), b: "CC " + FCC[i][0] + "–" + FCC[i][3] }; } renderAll(); return; }
+  var n = padNote(st, st.bank, i);
+  if (n < 0) { st.last = { a: padName(st.bank, i), b: "NO NOTE" }; renderAll(); return; }
+  var sc = st.bank === SCALE_BANK, c = sc ? st.keysCh : st.padsCh;
+  st.held[i] = { vel: vel, note: n, ch: c };
+  noteOn(n, vel, c, sc ? "SCALE pad " + two(padNum(i)) + " · " + nn(n) : "MPC pad " + padName(st.bank, i));
+  st.last = { a: padName(st.bank, i), b: (sc ? nn(n) + "  " : "") + "NOTE " + n + "  VEL " + vel };
+  renderAll();
+}
+function padUp(i) {
+  var h = st.held[i]; if (!h) return;
+  delete st.held[i];
+  if (st.mode === "daw" && h.note != null) noteOff(h.note, h.ch, "MPC pad " + padNum(i));
+  renderAll();
+}
+padEls.forEach(function (p, i) {
+  p.addEventListener("pointerdown", function (e) {
+    e.preventDefault(); p.setPointerCapture(e.pointerId);
+    var r = p.getBoundingClientRect(), vel = clamp(Math.round(127 - (e.clientY - r.top) / r.height * 87), 1, 127);
+    padDown(i, vel);
+  });
+  ["pointerup", "pointercancel"].forEach(function (ev) { p.addEventListener(ev, function () { padUp(i); }); });
+  p.addEventListener("keydown", function (e) { if ((e.key === " " || e.key === "Enter") && !e.repeat) { e.preventDefault(); padDown(i, 100); } });
+  p.addEventListener("keyup", function (e) { if (e.key === " " || e.key === "Enter") padUp(i); });
+});
+function setBankLast() {
+  st.last = st.bank === SCALE_BANK ? { a: "SCALE", b: qntLine(st) } : { a: "BANK " + BANKS[st.bank], b: "NOTES " + bankText(st.bank) };
+}
+
+/* knobs */
+var KSYN = ["CUTOFF", "RES", "ENV AMT", "RELEASE", "MASTER", "SELECT", "ALGO", "PRESETS"];
+var knobEls = [];
+(function () {
+  var box = document.getElementById("knobs");
+  for (var k = 0; k < 8; k++) {
+    var d = el("div", "knob"); d.tabIndex = 0; d.setAttribute("role", "slider"); d.setAttribute("aria-valuemin", "0"); d.setAttribute("aria-valuemax", "127");
+    d.innerHTML = '<svg viewBox="0 0 46 46" aria-hidden="true"><path class="trk" fill="none" stroke="#312f36" stroke-width="3" stroke-linecap="round"></path>' +
+      '<path class="val" fill="none" stroke="#ff5ca8" stroke-width="3" stroke-linecap="round"></path><circle cx="23" cy="23" r="13" fill="#2a2830"></circle>' +
+      '<line class="ind" x1="23" y1="23" stroke="#ece9f0" stroke-width="2" stroke-linecap="round"></line></svg><b></b><span></span>';
+    box.appendChild(d); knobEls.push(d); bindKnob(d, k);
+  }
+})();
+function arc(cx, cy, r, a0, a1) {
+  if (a1 - a0 < 0.001) return "";
+  var x0 = cx + r * Math.cos(a0), y0 = cy + r * Math.sin(a0), x1 = cx + r * Math.cos(a1), y1 = cy + r * Math.sin(a1);
+  return "M" + x0.toFixed(2) + " " + y0.toFixed(2) + " A" + r + " " + r + " 0 " + (a1 - a0 > Math.PI ? 1 : 0) + " 1 " + x1.toFixed(2) + " " + y1.toFixed(2);
+}
+function bindKnob(d, k) {
+  var acc = 0, lastY = 0, dragging = false;
+  d.addEventListener("pointerdown", function (e) { e.preventDefault(); d.setPointerCapture(e.pointerId); dragging = true; lastY = e.clientY; acc = 0; d.focus(); });
+  d.addEventListener("pointermove", function (e) {
+    if (!dragging) return;
+    acc += lastY - e.clientY; lastY = e.clientY;
+    while (acc >= 3) { turn(k, 1); acc -= 3; }
+    while (acc <= -3) { turn(k, -1); acc += 3; }
+  });
+  ["pointerup", "pointercancel"].forEach(function (ev) { d.addEventListener(ev, function () { dragging = false; }); });
+  d.addEventListener("wheel", function (e) { e.preventDefault(); var step = Math.abs(e.deltaY) > 40 ? 3 : 1; turn(k, e.deltaY < 0 ? step : -step); }, { passive: false });
+  d.addEventListener("keydown", function (e) {
+    var m = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 10, PageDown: -10 }[e.key];
+    if (m) { e.preventDefault(); turn(k, m); }
+  });
+}
+function turn(k, d) {
+  if (st.mode !== "daw") { info("Synth: K" + (k + 1) + " turns " + KSYN[k] + "; no CC."); return; }
+  if (st.page === "global") {
+    if (k > 3 || !GF[st.gpage][k]) return;
+    st.gacc[k] += d;
+    if (Math.abs(st.gacc[k]) < 4) return;
+    stepField(k, st.gacc[k] > 0 ? 1 : -1); st.gacc[k] = 0; renderAll(); return;
+  }
+  var b = st.kbank, cc = KCC[b][k], v;
+  if (st.knobs === "abs") { v = clamp(st.kv[b][k] + d, 0, 127); if (v === st.kv[b][k]) return; st.kv[b][k] = v; }
+  else { v = 64 + clamp(d, -63, 63); st.kd[k] = d; }
+  st.row = k >= 4 ? 1 : 0; st.hot = k; st.fadersUp = false;
+  send([0xB0 | ch(st.ccCh), cc, v], "CC " + cc + "  ch " + st.ccCh + "  = " + v, "K" + (k + 1) + " · KNOBS " + (b + 1), "cc" + cc);
+  st.last = { a: "K" + (k + 1), b: "CC " + cc + "  " + v };
+  renderAll();
+}
+function stepField(k, dir) {
+  var f = GF[st.gpage][k], i = f.o.indexOf(st[f.k]), j = clamp(i + dir, 0, f.o.length - 1);
+  if (j === i) return;
+  if (f.k === "mode") { toggleMode(); return; }
+  st[f.k] = f.o[j];
+}
+
+/* faders and wheels */
+var faderEls = [];
+(function () {
+  var box = document.getElementById("faders"), wb = document.getElementById("wheels");
+  for (var f = 0; f < 4; f++) {
+    var g = el("label", "vgroup"), inp = el("input", "vf"); inp.type = "range"; inp.min = "0"; inp.max = "127"; inp.value = String([96, 64, 32, 0][f]);
+    inp.id = "fader-" + (f + 1);
+    g.appendChild(inp); g.appendChild(el("span", null, null, "F" + (f + 1))); box.appendChild(g); faderEls.push(g);
+    (function (f, inp) { inp.addEventListener("input", function () { fader(f, +inp.value); }); })(f, inp);
+  }
+  var pb = el("label", "vgroup"), pin = el("input", "vf"); pin.type = "range"; pin.min = "-64"; pin.max = "63"; pin.value = "0"; pin.id = "pitch-wheel";
+  pb.appendChild(pin); pb.appendChild(el("span", null, null, "PITCH")); wb.appendChild(pb);
+  pin.addEventListener("input", function () { bend(+pin.value); });
+  pin.addEventListener("change", function () { pin.value = "0"; bend(0); });
+  var mb = el("label", "vgroup"), min = el("input", "vf"); min.type = "range"; min.min = "0"; min.max = "127"; min.value = "0"; min.id = "mod-wheel";
+  mb.appendChild(min); mb.appendChild(el("span", null, null, "MOD")); wb.appendChild(mb);
+  min.addEventListener("input", function () { send([0xB0 | ch(st.keysCh), 1, +min.value], "CC 1  ch " + st.keysCh + "  = " + min.value, "mod wheel" + (st.mode === "daw" ? "" : " · and PROPHET"), "cc1"); });
+  var ped = el("button", "btn"); ped.type = "button"; ped.innerHTML = "<i></i>PEDAL<em>CC 64</em>"; ped.style.minWidth = "64px";
+  wb.appendChild(ped);
+  press(ped, function () { ped.classList.add("on"); send([0xB0 | ch(st.keysCh), 64, 127], "CC 64  ch " + st.keysCh + "  = 127", "sustain pedal", "cc64"); },
+             function () { ped.classList.remove("on"); send([0xB0 | ch(st.keysCh), 64, 0], "CC 64  ch " + st.keysCh + "  = 0", "sustain pedal", "cc64"); });
+})();
+function fader(f, v) {
+  if (st.mode !== "daw") { info("Synth: fader " + (f + 1) + " moves the ENV bank; no CC."); return; }
+  var b = st.fbank, cc = FCC[b][f];
+  st.fv[b][f] = v; st.fadersUp = true; st.fhot = f;
+  clearTimeout(fadeT); fadeT = setTimeout(function () { st.fadersUp = false; renderScreen(); }, 1500);
+  send([0xB0 | ch(st.ccCh), cc, v], "CC " + cc + "  ch " + st.ccCh + "  = " + v, "F" + (f + 1) + " · FADERS " + (b + 1), "cc" + cc);
+  st.last = { a: "F" + (f + 1), b: "CC " + cc + "  " + v };
+  renderAll();
+}
+function bend(v) {
+  var w = clamp(v * 128 + 8192, 0, 16383);
+  send([0xE0 | ch(st.keysCh), w & 127, w >> 7], "BEND  ch " + st.keysCh + "  " + (w - 8192), "pitch wheel", "bend");
+}
+
+/* buttons */
+var BTN = [{ k: "FX" }, { k: "SCALE" }, { k: "CHORD" }, { k: "NOTE REPEAT" }, { k: "PARA" }, { k: "GLOBE" },
+  { k: "PATCH" }, { k: "BT" }, { k: "ARP" }, { k: "SEQ" }, { k: "SEQ PLAY" }, { k: "SEQ REC" },
+  { k: "OCT −", id: "OCTDN" }, { k: "OCT +", id: "OCTUP" }, { k: "KNOB BANK" }, { k: "FADER BANK" }, { k: "<", id: "LEFT" }, { k: ">", id: "RIGHT" }];
+var SYN = { FX: "LIBRARY", SCALE: "SCALE", CHORD: "ENV", "NOTE REPEAT": "LFO", PARA: "EDIT", GLOBE: "GLOBAL", PATCH: "HOME", BT: "SAVE", ARP: "ARP",
+  SEQ: "CHORD", "SEQ PLAY": "PLAY", "SEQ REC": "LATCH", OCTDN: "OCTAVE", OCTUP: "OCTAVE", "KNOB BANK": "KNOBS", "FADER BANK": "FADERS", LEFT: "PREV", RIGHT: "NEXT" };
+function btnSub(id) {
+  if (st.mode !== "daw") return SYN[id];
+  if (CCBTN[id] != null) return "CC " + CCBTN[id];
+  return { SCALE: "QNT " + st.qnt.toUpperCase(), GLOBE: "GLOBAL", PATCH: "DAW", "NOTE REPEAT": "REPEAT", ARP: st.drone ? "END DRONE" : st.arp ? "ARP ON" : "ARP", SEQ: "CHORD",
+    "SEQ PLAY": st.playing ? "STOP" : "START", "SEQ REC": "LATCH", OCTDN: "OCT " + st.oct, OCTUP: "OCT " + st.oct,
+    "KNOB BANK": "KNOBS " + (st.kbank + 1), "FADER BANK": "FADERS " + (st.fbank + 1), LEFT: "BANK −", RIGHT: "BANK +" }[id];
+}
+function btnLed(id) {
+  if (st.btnLit[id]) return "on";
+  if (id === "ARP" && (st.arp || st.drone)) return "on";
+  if (id === "SEQ REC" && st.latch) return "on";
+  if (id === "SEQ PLAY" && st.playing) return "go";
+  if (id === "KNOB BANK" && (st.kbank || st.pick === "knobs" || st.pick === "pads")) return "on";
+  if (id === "FADER BANK" && (st.fbank || st.pick === "faders" || st.pick === "pads")) return "on";
+  if ((id === "OCTDN" && st.oct < 0) || (id === "OCTUP" && st.oct > 0)) return "on";
+  if (id === "GLOBE" && st.page === "global") return "on";
+  return "";
+}
+function press(b, onDown, onUp, onTap, onHold) {
+  var t = null, held = false, down = false;
+  function start() { if (down) return; down = true; held = false; b.classList.add("down"); if (onHold) t = setTimeout(function () { held = true; onHold(); }, 500); if (onDown) onDown(); }
+  function end() { if (!down) return; down = false; clearTimeout(t); b.classList.remove("down"); if (onUp) onUp(); if (!held && onTap) onTap(); }
+  b.addEventListener("pointerdown", function (e) { e.preventDefault(); b.setPointerCapture(e.pointerId); start(); });
+  b.addEventListener("pointerup", end); b.addEventListener("pointercancel", end);
+  b.addEventListener("keydown", function (e) { if ((e.key === " " || e.key === "Enter") && !e.repeat) { e.preventDefault(); start(); } });
+  b.addEventListener("keyup", function (e) { if (e.key === " " || e.key === "Enter") end(); });
+}
+var btnEls = {};
+(function () {
+  var box = document.getElementById("btns");
+  BTN.forEach(function (b) {
+    var id = b.id || b.k, e = el("button", "btn"); e.type = "button";
+    e.appendChild(el("i")); e.appendChild(document.createTextNode(b.k)); e.appendChild(el("em"));
+    box.appendChild(e); btnEls[id] = e;
+    var cc = CCBTN[id];
+    if (cc != null) {
+      press(e, function () {
+        if (st.mode !== "daw") { info("Synth: " + b.k + " opens " + SYN[id] + "."); return; }
+        st.btnLit[id] = 1; sendCC(cc, 127, b.k); renderAll();
+      }, function () { if (st.mode !== "daw" || !st.btnLit[id]) return; delete st.btnLit[id]; sendCC(cc, 0, b.k); renderAll(); });
+    } else if (id === "NOTE REPEAT") {
+      press(e, function () {
+        if (st.mode !== "daw") { info("Synth: NOTE REPEAT opens LFO."); return; }
+        st.btnLit[id] = 1; st.repeat = true;
+        info("NOTE REPEAT held: the pads held retrigger at ARP's RATE, 1/16 at 120 BPM.");
+        repT = setInterval(function () {
+          for (var i in st.held) { var h = st.held[i]; if (h.note != null) { noteOff(h.note, h.ch, "repeat", "rep"); noteOn(h.note, h.vel, h.ch, "NOTE REPEAT · " + padName(st.bank, +i), "rep"); } }
+        }, 125);
+        renderAll();
+      }, function () { delete st.btnLit[id]; st.repeat = false; clearInterval(repT); renderAll(); });
+    } else if (id === "KNOB BANK" || id === "FADER BANK") {
+      var w = id === "KNOB BANK" ? "knobs" : "faders";
+      press(e, null, null, function () { bankTap(w); }, function () { if (st.mode === "daw") { st.pick = w; renderAll(); } });
+    } else {
+      press(e, null, null, function () { tap(id); }, id === "ARP" ? arpHold : null);
+    }
+  });
+})();
+function sendCC(cc, v, label) {
+  send([0xB0 | ch(st.ccCh), cc, v], "CC " + cc + "  ch " + st.ccCh + "  = " + v, label + " button", "btn" + cc);
+  st.last = { a: label, b: "CC " + cc + "  " + v };
+}
+function bankTap(w) {
+  if (st.mode !== "daw") { info("Synth: " + (w === "knobs" ? "KNOB" : "FADER") + " BANK steps the sound's banks."); return; }
+  if (st.pick === w) { st.pick = null; renderAll(); return; }
+  if (w === "knobs") { st.kbank = (st.kbank + 1) % 4; st.last = { a: "KNOBS " + (st.kbank + 1), b: "CC " + KCC[st.kbank][0] + "–" + KCC[st.kbank][7] }; }
+  else { st.fbank = (st.fbank + 1) % 2; st.last = { a: "FADERS " + (st.fbank + 1), b: "CC " + FCC[st.fbank][0] + "–" + FCC[st.fbank][3] }; }
+  renderAll();
+}
+function arrow(d) {
+  if (st.pick === "pads") { st.bank = (st.bank + d + 9) % 9; return; }
+  if (st.pick === "knobs") { st.kbank = (st.kbank + d + 4) % 4; return; }
+  if (st.pick === "faders") { st.fbank = (st.fbank + d + 2) % 2; return; }
+  if (st.page === "global") { st.gpage = (st.gpage + d + 3) % 3; return; }
+  var b = st.bank === SCALE_BANK ? (d > 0 ? 0 : 7) : (st.bank + d + 8) % 8;
+  st.bank = b; setBankLast();
+}
+function tap(id) {
+  if (st.mode !== "daw") {
+    if (id === "OCTDN" || id === "OCTUP") { st.oct = clamp(st.oct + (id === "OCTUP" ? 1 : -1), -3, 3); renderAll(); return; }
+    info("Synth: " + id.replace("LEFT", "<").replace("RIGHT", ">") + " does what it does on HOME today."); return;
+  }
+  switch (id) {
+    case "SCALE": st.qnt = QNT[(QNT.indexOf(st.qnt) + 1) % QNT.length]; toast("QNT " + st.qnt.toUpperCase());
+      info("QNT " + st.qnt.toUpperCase() + ": the keys now send " + { off: "their own notes.", snap: "each note rounded down into C minor.", white: "C minor on the white keys; black keys are silent.", all: "one degree of C minor per key." }[st.qnt]);
+      break;
+    case "SEQ": info("The CHORD page opens: a key sends the chord set there, every note on KEYS CH."); break;
+    case "GLOBE": if (st.page === "global") st.gpage = (st.gpage + 1) % 3; else { st.page = "global"; st.gpage = 0; } st.pick = null; break;
+    case "PATCH": st.page = "home"; st.pick = null; break;
+    case "ARP": if (st.drone) endDrone(); else setArp(!st.arp); break;
+    case "SEQ PLAY": st.playing = !st.playing;
+      send([st.playing ? 0xFA : 0xFC], st.playing ? "START" : "STOP", "transport" + (st.clock ? ", with the clock" : ""));
+      st.last = { a: st.playing ? "START" : "STOP", b: "" }; break;
+    case "SEQ REC": setLatch(!st.latch); break;
+    case "OCTDN": case "OCTUP": st.oct = clamp(st.oct + (id === "OCTUP" ? 1 : -1), -3, 3); st.last = { a: "OCTAVE", b: (st.oct > 0 ? "+" : "") + st.oct }; break;
+    case "LEFT": arrow(-1); break;
+    case "RIGHT": arrow(1); break;
+  }
+  renderAll();
+}
+document.getElementById("combo-pads").addEventListener("click", function () {
+  if (st.mode !== "daw") { info("Synth: the pair picks CHORDS, SOUNDS, FAVS or PARTS."); return; }
+  st.pick = st.pick === "pads" ? null : "pads"; renderAll();
+});
+(function () {
+  var b = document.getElementById("combo-mode"), fill = document.getElementById("combo-fill"), t = null, down = false;
+  function start() { if (down) return; down = true; fill.style.transition = "width 1s linear"; fill.style.width = "100%"; t = setTimeout(function () { toggleMode(); end(); }, 1000); }
+  function end() { if (!down) return; down = false; clearTimeout(t); fill.style.transition = "none"; fill.style.width = "0"; }
+  b.addEventListener("pointerdown", function (e) { e.preventDefault(); b.setPointerCapture(e.pointerId); start(); });
+  b.addEventListener("pointerup", end); b.addEventListener("pointercancel", end);
+  b.addEventListener("keydown", function (e) { if ((e.key === " " || e.key === "Enter") && !e.repeat) { e.preventDefault(); start(); } });
+  b.addEventListener("keyup", function (e) { if (e.key === " " || e.key === "Enter") end(); });
+})();
+
+/* keys, arp, latch, drone */
+var keyEls = {};
+(function () {
+  var box = document.getElementById("keys"), whites = [0, 2, 4, 5, 7, 9, 11], w = 0, n;
+  var nw = 22;
+  for (n = 48; n <= 84; n++) if (whites.indexOf(n % 12) >= 0) { var k = el("div", "wk"); k.dataset.n = n; box.appendChild(k); keyEls[n] = k; w++; }
+  w = 0;
+  for (n = 48; n <= 84; n++) {
+    if (whites.indexOf(n % 12) >= 0) { w++; continue; }
+    var b = el("div", "bk", { left: "calc(" + (w / nw * 100) + "% - " + (100 / nw * 0.3) + "%)", width: (100 / nw * 0.6) + "%" });
+    b.dataset.n = n; box.appendChild(b); keyEls[n] = b;
+  }
+  Object.keys(keyEls).forEach(function (n) {
+    var k = keyEls[n], nn0 = +n;
+    k.addEventListener("pointerdown", function (e) {
+      e.preventDefault(); k.setPointerCapture(e.pointerId);
+      var r = k.getBoundingClientRect(), vel = clamp(Math.round(40 + (e.clientY - r.top) / r.height * 87), 1, 127);
+      keyDown(nn0, vel, k);
+    });
+    ["pointerup", "pointercancel"].forEach(function (ev) { k.addEventListener(ev, function () { keyUp(k); }); });
+  });
+})();
+function keyDown(n0, vel, k) {
+  if (st.mode !== "daw") { st.keys[n0] = vel; k.dataset.sent = n0; noteOn(n0, vel, st.keysCh, "key " + nn(n0) + " · and PROPHET"); renderAll(); return; }
+  var n = keyNote(st, n0);
+  if (n < 0) { st.last = { a: nn(n0), b: "SILENT IN " + st.qnt.toUpperCase() }; info("Key " + nn(n0) + ": silent under QNT " + st.qnt.toUpperCase() + ", nothing sent."); renderAll(); return; }
+  k.dataset.sent = n;
+  var dest = st.qnt === "off" ? "key " + nn(n0) : "key " + nn(n0) + " → " + st.qnt.toUpperCase() + " → " + nn(n);
+  st.last = { a: nn(n0), b: st.qnt === "off" ? "NOTE " + n + "  VEL " + vel : "→ " + nn(n) + "  NOTE " + n };
+  if (st.latch) {
+    if (st.latched[n]) { delete st.latched[n]; if (!st.arp) noteOff(n, st.keysCh, dest + " · unlatched"); }
+    else { st.latched[n] = 1; if (!st.arp) noteOn(n, vel, st.keysCh, dest + " · latched"); }
+    renderAll(); return;
+  }
+  st.keys[n] = vel;
+  if (st.arp) info("Key " + nn(n) + " joins the arp.");
+  else noteOn(n, vel, st.keysCh, dest);
+  renderAll();
+}
+function keyUp(k) {
+  var n = k.dataset.sent; if (n == null) return; n = +n; delete k.dataset.sent;
+  if (st.keys[n] == null) return;
+  delete st.keys[n];
+  if (st.mode !== "daw") { noteOff(n, st.keysCh, "key " + nn(n)); renderAll(); return; }
+  if (st.drone) { st.droned[n] = 1; info("Drone: " + nn(n) + " keeps sounding; its note-off waits for ARP."); renderAll(); return; }
+  if (!st.arp) noteOff(n, st.keysCh, "key");
+  renderAll();
+}
+function sounding() { var s = {}; [st.keys, st.latched, st.droned].forEach(function (o) { for (var k in o) s[k] = 1; }); return Object.keys(s).map(Number).sort(function (a, b) { return a - b; }); }
+function arpTick() {
+  var pool = sounding();
+  if (arpNote >= 0) { noteOff(arpNote, st.keysCh, "arp", "arp"); arpNote = -1; }
+  if (!pool.length) { renderScreen(); return; }
+  arpIdx = (arpIdx + 1) % pool.length; arpNote = pool[arpIdx];
+  noteOn(arpNote, 100, st.keysCh, "arp · 1/16 at 120 BPM · " + nn(arpNote), "arp");
+  st.last = { a: "ARP", b: "NOTE " + arpNote + "  CH " + st.keysCh };
+  renderScreen();
+}
+function startArp() { if (!arpT) arpT = setInterval(arpTick, 125); }
+function stopArp() { clearInterval(arpT); arpT = null; if (arpNote >= 0) { noteOff(arpNote, st.keysCh, "arp", "arp"); arpNote = -1; } }
+function setArp(on) {
+  var pool = sounding();
+  st.arp = on;
+  if (on) { pool.forEach(function (n) { noteOff(n, st.keysCh, "to the arp", "toarp"); }); arpIdx = -1; startArp(); info("ARP on: the notes held, latched or droned go out as sixteenths on KEYS CH."); }
+  else { stopArp(); pool.forEach(function (n) { noteOn(n, 100, st.keysCh, "back from the arp", "fromarp"); }); }
+}
+function arpHold() {
+  if (st.mode !== "daw") return;
+  st.drone = true;
+  info("ARP held: the drone. Keys let go keep sounding and their note-offs wait. The next ARP press ends it.");
+  renderAll();
+}
+function endDrone() {
+  var c = 0;
+  for (var n in st.droned) { n = +n; if (st.keys[n] == null && !st.latched[n]) { if (!st.arp) noteOff(n, st.keysCh, "drone ends", "droneoff"); c++; } }
+  st.droned = {}; st.drone = false;
+  if (!c) info("Drone off.");
+}
+function setLatch(on) {
+  st.latch = on;
+  if (!on) {
+    for (var n in st.latched) { n = +n; if (!st.arp && st.keys[n] == null && !st.droned[n]) noteOff(n, st.keysCh, "latch off", "latchoff"); }
+    st.latched = {};
+  } else info("SEQ REC: the latch. A key toggles its note on and off; the arp plays the set.");
+}
+function allOff() {
+  var c = 0;
+  sounding().forEach(function (x) { if (!st.arp) { noteOff(x, st.keysCh, "switch: every note out", "alloff"); c++; } });
+  for (var i in st.held) { var h = st.held[i]; if (h.note != null) { noteOff(h.note, h.ch, "switch: every note out", "alloff"); c++; } }
+  stopArp();
+  st.keys = {}; st.latched = {}; st.droned = {}; st.held = {}; st.drone = false; st.latch = false;
+  return c;
+}
+function toggleMode() {
+  allOff();
+  st.pick = null; st.page = "home";
+  if (st.mode === "daw") { st.mode = "synth"; toast("SYNTH"); info("Synth: the engines are back with BRASS ROOM, as it was. The knobs and faders edit it again; the keys send MIDI and play it."); }
+  else { st.mode = "daw"; toast("DAW MODE"); info("DAW mode: the engines stop and the output goes quiet. Every control sends MIDI."); if (st.arp) startArp(); }
+  renderAll();
+}
+
+/* ------------------------------------------------------------- render --- */
+function renderScreen() { draw(scr, st); }
+function renderAll() {
+  renderScreen();
+  paintPads(padEls, st);
+  var daw = st.mode === "daw";
+  document.getElementById("padlab").textContent = !daw ? "· CHORDS, as now" : st.pick === "pads" ? "· picking the pad bank" : st.pick ? "· picking the " + st.pick + " bank" :
+    st.bank === SCALE_BANK ? "· SCALE on CH " + st.keysCh : "· bank " + BANKS[st.bank] + " on CH " + st.padsCh;
+  document.getElementById("knoblab").textContent = !daw ? "· the sound's" : st.page === "global" ? "· K1–K4 edit GLOBAL > DAW" : "· KNOBS " + (st.kbank + 1) + ", " + (st.knobs === "abs" ? "absolute" : "relative");
+  document.getElementById("keylab").textContent = !daw ? "· play PROPHET and send MIDI" : "· CH " + st.keysCh + (st.qnt !== "off" ? ", " + qntLine(st) : "") + (st.oct ? ", octave " + (st.oct > 0 ? "+" : "") + st.oct : "");
+  knobEls.forEach(function (d, k) {
+    var v = daw ? (st.knobs === "abs" ? st.kv[st.kbank][k] : 64) : [72, 18, 40, 55, 90, 64, 64, 64][k], f = v / 127;
+    var a0 = 0.75 * Math.PI, a1 = a0 + 1.5 * Math.PI * f;
+    d.querySelector(".trk").setAttribute("d", arc(23, 23, 19, a0, a0 + 1.5 * Math.PI));
+    var vp = d.querySelector(".val"); vp.setAttribute("d", arc(23, 23, 19, a0, a1)); vp.setAttribute("stroke", daw ? DAW : P5);
+    var ind = d.querySelector(".ind"); ind.setAttribute("x2", (23 + 9 * Math.cos(a1)).toFixed(2)); ind.setAttribute("y2", (23 + 9 * Math.sin(a1)).toFixed(2));
+    var glob = daw && st.page === "global" && k < 4 && !!GF[st.gpage][k];
+    d.querySelector("b").textContent = "K" + (k + 1);
+    d.querySelector("span").textContent = !daw ? KSYN[k] : glob ? GF[st.gpage][k].l : "CC " + KCC[st.kbank][k];
+    d.setAttribute("aria-valuenow", String(v));
+    d.setAttribute("aria-label", "K" + (k + 1) + (daw ? glob ? ", " + GF[st.gpage][k].l : ", CC " + KCC[st.kbank][k] : ", " + KSYN[k]));
+  });
+  faderEls.forEach(function (g, f) { g.querySelector("span").textContent = daw ? "CC " + FCC[st.fbank][f] : ["ATK", "DEC", "SUS", "REL"][f]; });
+  Object.keys(btnEls).forEach(function (id) {
+    var e = btnEls[id]; e.classList.remove("on", "go"); var l = btnLed(id); if (l) e.classList.add(l);
+    e.querySelector("em").textContent = btnSub(id);
+  });
+  document.getElementById("combo-pads").classList.toggle("latched", st.pick === "pads");
+  Object.keys(keyEls).forEach(function (n) {
+    var k = keyEls[n], s = k.dataset.sent, silent = daw && keyNote(st, +n) < 0;
+    k.classList.toggle("on", s != null || (daw && st.latch && st.latched[keyNote(st, +n)] != null));
+    k.classList.toggle("mute", silent);
+  });
+  ledChips(document.getElementById("sys"), daw ?
+    [["ENGINES OFF · OUTPUT SILENT", "daw"], ["MIDI FROM THE SCAN'S INTERRUPT", "daw"], ["MIDI OUT: USB · TRS · BLUETOOTH", "daw"]].concat(st.clock ? [["CLOCK OUT 120 BPM", st.playing ? "go" : ""]] : []) :
+    [["PROPHET SOUNDING", "on"], ["KEYS, WHEELS, PEDAL SEND MIDI"]]);
+  document.getElementById("clocklab").textContent = daw && st.clock ? "Clock F8, 24 a beat, sent and not listed" : "";
+}
+
+/* the tables */
+(function () {
+  var g = document.getElementById("notegrid"), h = "<tr><th>Bank</th>", p, b;
+  for (p = 1; p <= 16; p++) h += "<th>" + two(p) + "</th>";
+  h += "</tr>";
+  for (b = 0; b < 8; b++) {
+    h += "<tr><td>" + BANKS[b] + "</td>";
+    for (p = 0; p < 16; p++) { var raw = 36 + 16 * b + p; h += "<td" + (raw > 127 ? ' class="wrap"' : "") + ">" + (raw & 127) + "</td>"; }
+    h += "</tr>";
+  }
+  var s0 = fresh(); h += "<tr><td>SCALE</td>";
+  for (p = 1; p <= 16; p++) { var n = degMap(s0, p - 2, 0); h += "<td" + (((n % 12) + 12) % 12 === 0 ? ' class="root"' : "") + ">" + nn(n) + "</td>"; }
+  g.innerHTML = h + "</tr>";
+
+  var c = document.getElementById("ccgrid"), k, i, t = "<tr><th>Bank</th>";
+  for (i = 1; i <= 8; i++) t += "<th>" + i + "</th>";
+  t += "</tr>";
+  for (k = 0; k < 4; k++) { t += "<tr><td>KNOBS " + (k + 1) + "</td>"; for (i = 0; i < 8; i++) t += "<td>" + KCC[k][i] + "</td>"; t += "</tr>"; }
+  for (k = 0; k < 2; k++) { t += "<tr><td>FADERS " + (k + 1) + "</td>"; for (i = 0; i < 8; i++) t += "<td>" + (i < 4 ? FCC[k][i] : "") + "</td>"; t += "</tr>"; }
+  t += "<tr><td>BUTTONS</td><td>FX 118</td><td>CHORD 119</td><td>PARA 15</td><td>BT 9</td><td></td><td></td><td></td><td></td></tr>";
+  c.innerHTML = t;
+
+  var q = document.getElementById("qnttable"), rows = [
+    ["OFF", "Its own note, through OCTAVE and TRN."],
+    ["SNAP", "Its note rounded down into the scale."],
+    ["WHITE", "The white keys walk the scale from C4 = ROOT; the black keys are silent."],
+    ["ALL", "Every key the next degree of the scale."],
+    ["MPC", "As WHITE on the keys. The MPC layout is the SCALE pad bank's."]];
+  rows.forEach(function (r) {
+    var s = fresh(); s.qnt = r[0] === "MPC" ? "white" : r[0].toLowerCase();
+    var out = [64, 61, 68].map(function (n0) { var n = keyNote(s, n0); return nn(n0) + " → " + (n < 0 ? "silent" : nn(n) + " (" + n + ")"); }).join(", ");
+    var tr = document.createElement("tr"); tr.innerHTML = "<td>" + r[0] + "</td><td>" + r[1] + "</td><td><code>" + out + "</code></td>"; q.appendChild(tr);
+  });
+})();
+
+function renderScenes() { sceneObjs.forEach(function (s) { s.render(); }); }
+renderAll(); renderScenes(); renderLog();
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { renderAll(); renderScenes(); });
+})();
+</script>

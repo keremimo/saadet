@@ -10,7 +10,7 @@ enum { PL_HOME, PL_LIB, PL_SCL, PL_ENV, PL_LFO, PL_EDIT, PL_GLO, PL_SAVE, PL_ARP
 /* the picture between the header and the values (ui_pics.c); a stop's arg says which envelope, operator or filter */
 enum { PIC_NONE, PIC_ENV, PIC_LFO, PIC_MATRIX, PIC_ARP, PIC_SCALE, PIC_CHORD, PIC_VOICES, PIC_READOUT, PIC_LIB,
        PIC_FADERS, PIC_P5ENV, PIC_FILTER, PIC_ALGO, PIC_FMEG, PIC_CZEG, PIC_ERASE, PIC_BLE, PIC_BTDEV,
-       PIC_HYSLOTS, PIC_HYWAVE, PIC_HYSPEC, PIC_HYNAME };   /* (HYDRA's slots' waves; the WAVE LAB's, hydra_lab.c) */
+       PIC_HYSLOTS, PIC_HYWAVE, PIC_HYSPEC, PIC_HYNAME, PIC_DAWLAT };   /* (HYDRA's slots' waves; the WAVE LAB's, hydra_lab.c) */
 typedef struct { const char *obj, *page; uint8_t pic; ui_field_t f[4]; uint8_t arg; } ui_stop_t;   /* obj "": the
                                                                                                 * place is one object */
 typedef struct { const char *name; const ui_stop_t *stop; uint8_t n; } ui_place_t;
@@ -262,7 +262,11 @@ static const ui_stop_t ST_GLO[] = {
     {"", "DISPLAY", PIC_READOUT, {FD(DEV_SLEEP, "SLEEP"), FD(DEV_LIGHTS, "LIGHTS"), F0, F0}},
 #ifdef SAADET_SMK37
     {"", "KEYS", PIC_READOUT, {FD(DEV_VEL, "VELOCITY"), FD(DEV_PADS, "PADS"), FD(DEV_TRS, "TRS OUT"), F0}},
+    {"", "DAW", PIC_READOUT, {FD(DEV_DMODE, "MODE"), FD(DEV_DKEYS, "KEYS CH"), FD(DEV_DPADS, "PADS CH"), FD(DEV_DCC, "CC CH")}},
+    {"", "DAW OUT", PIC_READOUT, {FD(DEV_DKNOBS, "KNOBS"), FD(DEV_DPRESS, "PRESS"), FD(DEV_DCLOCK, "CLOCK"), FD(DEV_DRS, "RUN ST")}},
+    {"", "LATENCY", PIC_DAWLAT, {FD(DEV_DBOOT, "AT BOOT"), F0, F0, F0}},
 #endif
+    {"", "AUTOSAVE", PIC_READOUT, {FD(DEV_AUTOSAVE, "AUTOSAVE"), F0, F0, F0}},
     {"", "ERASE", PIC_ERASE, {FL(LF_ERASE, "ERASE ALL"), F0, F0, F0}},
 };
 static const ui_stop_t ST_ARP[] = {

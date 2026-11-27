@@ -20,6 +20,21 @@ static volatile uint8_t sd_jack_pedal;                  /* the sustain pedal jac
 #define KB_KEYS() (sd_kb_keys | sd_kb_pads)
 static volatile uint32_t kb_mask, kb_pedal;        /* kb_pedal: the button that is the sustain pedal (ARP) */
 static volatile kb_word_t kb_layer;
+/* the notes on at the other end of MIDI OUT, per channel: DAW mode ends every one when it switches (daw.c) */
+static uint32_t midi_sent_on[16][4];
+static volatile uint32_t midi_sent_n, midi_sent_last;   /* note-ons sent; the last: channel << 16 | note << 8 | velocity */
+static void midi_sent_track(uint32_t pkt)
+{
+    uint32_t st = (pkt >> 8) & 0xF0u, ch = (pkt >> 8) & 15u, n = (pkt >> 16) & 0x7Fu, v = (pkt >> 24) & 0x7Fu;
+    if (st == 0x90u && v) {
+        midi_sent_on[ch][n >> 5] |= 1u << (n & 31u);
+        midi_sent_last = ch << 16 | n << 8 | v;
+        midi_sent_n++;
+    } else if (st == 0x80u || st == 0x90u) {
+        midi_sent_on[ch][n >> 5] &= ~(1u << (n & 31u));
+    }
+}
+static int midi_sent_is(uint32_t ch, uint32_t n) { return (midi_sent_on[ch & 15u][(n >> 5) & 3u] >> (n & 31u)) & 1u; }
 #else
 #define KB_N 27u
 typedef uint32_t kb_word_t;
