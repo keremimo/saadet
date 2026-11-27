@@ -127,6 +127,8 @@ static const ui_stop_t ST_LFO_P5[] = {
 static const ui_stop_t ST_LFO_J106[] = {
     {"J106 LFO", "RATE", PIC_FADERS, {FJ(J106_LFO_RATE, "RATE"), FJ(J106_LFO_DELAY, "DELAY"), FJ(J106_DCO_LFO, "DCO"),
                                       FJ(J106_VCF_LFO, "VCF")}},
+    /* the LFO's third destination, as on EDIT's DCO MOD: PWM BY LFO moves the width by this LFO, PWM its depth */
+    {"J106 LFO", "PWM", PIC_FADERS, {FJ(J106_DCO_PWM, "PWM"), FJ(J106_PWM_MODE, "PWM BY"), F0, F0}},
     LFO_COMMON,
 };
 /* HYDRA's macros beside the matrix: a macro's NAME, its VALUE (E1..E8, as the knobs turn it) and up to three of its
