@@ -7,6 +7,7 @@
 
 import { ufwEntries } from "./fm1pkg.js";
 import { MBOOT_SMK } from "./mboot.js";
+import { PORT_NAMES, livePorts, usualName } from "./fm1ports.js";
 
 export const IS_OTA = (id) => /^ota-/i.test(id.model);
 // port names asked besides fm1-base's usual ones (fm1ota.js setNames): Saadet's own on the SMK-37 ("Saadet Elite
@@ -114,4 +115,33 @@ export function afterFailure(code, phase) {
   if (phase === "done") return "restart";
   if (phase === "staged") return code === "noreturn" || code === "mismatch" ? "restart" : "paused";
   return "safe";
+}
+
+// Why Find device found nothing, from the ports Web MIDI lists (issue #6): { code, ports, names }.
+//  "noport": no port with a usual name, so the unit's MIDI port is not there at all (a charging-only cable, the unit
+//            off, or the computer did not start its USB device; on Windows, Device Manager shows it with a warning)
+//  "inuse": one is there, but it would not open or stays pending: another app holds it (Windows' legacy MIDI lets one
+//           app at a time open a port); ports names them
+//  "notfound": there and open, and nothing answered
+// names: every port listed, as "in: A, B; out: C", for a report. A port this opened is closed again, so the check
+// never holds it from the app the user is told to use.
+export async function whyNotFound(access, names = [...PORT_NAMES, ...PORTS]) {
+  const ins = livePorts(access.inputs), outs = livePorts(access.outputs);
+  const list = (ps) => ps.map((p) => p.name || "?").join(", ") || "none";
+  const all = `in: ${list(ins)}; out: ${list(outs)}`;
+  const ours = [...ins, ...outs].filter((p) => usualName(p.name, names));
+  if (!ours.length) return { code: "noport", ports: "", names: all };
+  const held = [];
+  for (const p of ours) {
+    const was = p.connection;
+    try {
+      await p.open();
+      if (p.connection !== "open") held.push(p.name);
+    } catch (_) {
+      held.push(p.name);
+    }
+    if (was === "closed" && p.connection !== "closed") { try { await p.close(); } catch (_) { /* closing is best effort */ } }
+  }
+  const uniq = [...new Set(held)];
+  return { code: uniq.length ? "inuse" : "notfound", ports: uniq.join(", "), names: all };
 }

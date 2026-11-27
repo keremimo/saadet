@@ -10,7 +10,7 @@ import {createHash} from 'node:crypto';
 import {Updater} from './install/fm1ota.js';
 import {SteadyUpdater, GAP_MS} from './install/transfer.js';
 import {fakeAccess} from './install/fakefm1.js';
-import {PORTS, describeDevice, planFor, progressModel, afterFailure, releaseVersion, remaining} from './install/flow.js';
+import {PORTS, describeDevice, planFor, progressModel, afterFailure, releaseVersion, remaining, whyNotFound} from './install/flow.js';
 import {askInfo, isMbootId, parseInfo, olderBoot, bootRelease, flashChip} from './install/mboot.js';
 
 const realSet = globalThis.setTimeout, realClear = globalThis.clearTimeout;
@@ -300,6 +300,28 @@ const PRODUCTS = {'FM-1': PRODUCT, 'SMK-37 Pro': 'SMK-37 Pro_910', 'SMK-37 Elite
   assert(!/[\u3040-\u30ff\u4e00-\u9fff]/.test(page + js), 'the installer is English only');
   const used = [...page.matchAll(/data-t="(\w+)"/g), ...js.matchAll(/\bt\("(\w+)"[,)]/g)].map((m) => m[1]);
   for (const k of used) assert(ke.has(k), `no text for ${k}`);
+}
+
+{ /* why Find device found nothing (issue #6): no port, a port another app holds, or a port that did not answer;
+     the check closes what it opened, so it never holds a port from the app the page sends the user to */
+  const port = (name, o = {}) => ({ name, state: o.gone ? 'disconnected' : 'connected', connection: o.open ? 'open' : 'closed',
+    async open() { if (o.held) throw new Error('InvalidAccessError'); if (this.connection === 'closed') this.connection = o.pending ? 'pending' : 'open'; },
+    async close() { this.connection = 'closed'; this.closes = (this.closes || 0) + 1; } });
+  const access = (ins, outs) => ({ inputs: new Map(ins.map((p, i) => [`i${i}`, p])), outputs: new Map(outs.map((p, i) => [`o${i}`, p])) });
+  let r = await whyNotFound(access([port('IAC Bus 1')], [port('IAC Bus 1'), port('Microsoft GS Wavetable Synth')]));
+  assert.deepEqual(r, { code: 'noport', ports: '', names: 'in: IAC Bus 1; out: IAC Bus 1, Microsoft GS Wavetable Synth' });
+  assert.equal((await whyNotFound(access([], []))).names, 'in: none; out: none');
+  assert.equal((await whyNotFound(access([port('Saadet FM-1', { gone: true })], []))).code, 'noport', 'an unplugged port is none');
+  r = await whyNotFound(access([port('2- Saadet FM-1', { held: true })], [port('Saadet FM-1')]));
+  assert.equal(r.code, 'inuse'); assert.equal(r.ports, '2- Saadet FM-1');
+  r = await whyNotFound(access([port('Saadet Elite SMK-37', { pending: true })], [port('Saadet Elite SMK-37', { pending: true })]));
+  assert.equal(r.code, 'inuse'); assert.equal(r.ports, 'Saadet Elite SMK-37', 'a port named twice is named once');
+  const i = port('Saadet FM-1'), o = port('Saadet FM-1'), kept = port('FM-1 Update', { open: true });
+  r = await whyNotFound(access([i, kept], [o]));
+  assert.equal(r.code, 'notfound');
+  assert(i.connection === 'closed' && i.closes === 1 && o.closes === 1, 'the ports it opened are closed again');
+  assert(kept.connection === 'open' && !kept.closes, 'a port already open stays open');
+  console.log('why Find device found nothing');
 }
 
 { /* the vendored fm1-base files are the pinned revision's, unchanged */

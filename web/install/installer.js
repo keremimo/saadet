@@ -16,7 +16,7 @@ import { productOf, logicalImage } from "./fm1pkg.js";
 import { SteadyUpdater } from "./transfer.js";
 import { hold, busyElsewhere } from "./keepalive.js";
 import { askInfo, isMbootId, olderBoot, flashChip } from "./mboot.js";
-import { IS_OTA, PORTS, describeDevice, planFor, progressModel, remaining, afterFailure } from "./flow.js";
+import { IS_OTA, PORTS, describeDevice, planFor, progressModel, remaining, afterFailure, whyNotFound } from "./flow.js";
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -69,6 +69,9 @@ const TEXT = {
     nomidi: "This browser can't reach USB MIDI devices. Open this page in Chrome or Edge on a computer.",
     denied: "MIDI access was not allowed. Allow MIDI devices in the site settings (the icon in the address bar), then press Find device again.",
     notfound: "No FM-1 or SMK-37 answered. Check that it is on and connected with a data cable (not a charging-only one), close other apps and tabs that use MIDI, then look again.",
+    noport: "No FM-1 or SMK-37 shows up as a MIDI port on this computer. Check that it is on and connected with a data cable (not a charging-only one). On Windows, look in Device Manager under Sound, video and game controllers: a warning there means Windows did not start it. A unit on Saadet 1.0.0 refuses some of Windows' audio requests and may not start there: update it once from a Mac or a Linux computer.",
+    inuse: "Another app or tab has the unit's MIDI port open ({port}): on Windows only one app at a time can use a port. Close M-UPGRADE, DAWs, Saadet Studio and this page's other tabs, then look again.",
+    portsSeen: "MIDI ports seen: {names}.",
     busy: "An installation is already running in another tab. Finish it there first.",
     loadfail: "The firmware package could not be loaded: {m}", badpkg: "The firmware package is damaged. Reload the page.",
     nopkg: "There is no firmware package beside this page. Try the demo instead:",
@@ -159,7 +162,7 @@ const st = {
   pkgs: {},                                           // the release's packages by model: { model, product, pkg, sha256, beta, image }
   access: null, dev: null,                            // the MIDI access; the device found: { id, info, kind, model, version, text }
   running: false, run: null,                          // the install under way (its screen's state)
-  connErr: null, stockErr: null, demo: null,
+  connErr: null, connWhy: null, stockErr: null, demo: null,
 };
 const ver = () => (st.meta ? st.meta.version : "");
 const pkgFor = (dev) => (dev && st.pkgs[dev.model]) || null;    /* the package for the device found */
@@ -285,13 +288,17 @@ let finding = false;
 async function connect() {
   if (finding || st.running) return;
   finding = true;
-  st.connErr = null;
+  st.connErr = null; st.connWhy = null;
   render();
   try {
     st.access = await midi();
     if (await busyElsewhere()) throw fail("busy", "busy");
     const dev = await updater().findAny();
-    if (!dev) { st.dev = null; throw fail("notfound", "not found"); }
+    if (!dev) {
+      st.dev = null;
+      st.connWhy = await whyNotFound(st.access).catch(() => null);   /* no port, a port held, or no answer (#6) */
+      throw fail(st.connWhy?.code || "notfound", "not found");
+    }
     /* in update mode under MIDI mode's identity: m-bootloader's MIDI mode answers 0x12, fm1-base's loader nothing */
     const info = isMbootId(dev.id) ? await askInfo(dev.link) : null;
     dev.link.close();
@@ -304,7 +311,7 @@ async function connect() {
     const p = pkgFor(st.dev);
     if (p && !(await loadPackage(p))) st.dev = null;
   } catch (e) {
-    st.connErr = ["nomidi", "denied", "notfound", "busy"].includes(e.code) ? e.code : "notfound";
+    st.connErr = ["nomidi", "denied", "notfound", "noport", "inuse", "busy"].includes(e.code) ? e.code : "notfound";
   }
   finding = false;
   render();
@@ -340,7 +347,8 @@ function render() {
   else fb.append(t(dev || st.connErr ? "findAgain" : "find"));
   fb.disabled = finding || st.running || !Object.keys(st.pkgs).length || !$("pagefail").hidden;
   fb.classList.toggle("primary", !dev);
-  $("connmsg").textContent = st.connErr ? t(st.connErr) : "";
+  $("connmsg").textContent = st.connErr ? t(st.connErr, { port: st.connWhy?.ports }) +
+    (st.connWhy ? " " + t("portsSeen", { names: st.connWhy.names }) : "") : "";
   $("device").hidden = !dev;
   if (dev) {
     const words = { loader: "devLoader", this: "devThis", saadet: "devSaadet", dev: "devDev", stock: "devStock",
