@@ -1,7 +1,7 @@
 Saadet 1.1.0
 Firmware source: saadet-1.1.0-source.zip
-Application commit: 9bd332662cc3fff889cec142796d39aee2bf4428
-Source SHA-256: 2e097169704bdd0c05a68d096afc7bb92321dbee4c3264a80b06b45bede5b5f5
+Application commit: 68f34362e85e93014bda605afd0922bec4e75053
+Source SHA-256: 9fc3f9b2d2c7f27ece8d85498b03e4baf3ed6090e21fecf7fd3f31b9a706001a
 The ZIP includes matching Saadet, fm1-base and felucca-bsp source, and the SMK-37 board layer's (dependencies/fm1-base-smk37/).
 MPL-covered files are available under MPL-2.0; other files retain their own terms.
 Read LICENSE, LICENSING.md and LICENSES/.

@@ -4,21 +4,21 @@
   "product": "FM-1_9010100",
   "dev": false,
   "pkg": "../firmware/saadet-1.1.0.fwsc",
-  "sha256": "1beaf67fbfd19a5a39e4f5910ef1de3bdb9d0f1851eefa58c8fc6ee4ff0f7607",
+  "sha256": "593632e0699163fef3df6d498b65a1f869c7daa726f149f6c503d383e73f5052",
   "size": 611490,
   "packages": [
     {
       "model": "FM-1",
       "product": "FM-1_9010100",
       "pkg": "../firmware/saadet-1.1.0.fwsc",
-      "sha256": "1beaf67fbfd19a5a39e4f5910ef1de3bdb9d0f1851eefa58c8fc6ee4ff0f7607",
+      "sha256": "593632e0699163fef3df6d498b65a1f869c7daa726f149f6c503d383e73f5052",
       "size": 611490
     },
     {
       "model": "MKE-P37",
       "product": "MKE-P37_911",
       "pkg": "../firmware/saadet-mke-p37-1.1.0.fwsc",
-      "sha256": "29b44616aa66d02231a61ea6ea222985b5bf6594f4dcc4c6854843b79a706fbc",
+      "sha256": "f65928b719bf7c884bccc0a5865c398220b458eac895eec1c4e22bf83e51adae",
       "size": 654546,
       "beta": true
     },
@@ -26,7 +26,7 @@
       "model": "SMK-37 Elite",
       "product": "SMK-37 Elite_911",
       "pkg": "../firmware/saadet-smk37-elite-1.1.0.fwsc",
-      "sha256": "c19b10a15b6737b6deed0755ef583ab340c307cd6ae4e8578e051df9f53758d9",
+      "sha256": "654c7ee96a7bd5d2e458b7f5a2ca1ad707d7eb88d3859ac0ee55a4342e4f25ed",
       "size": 654550,
       "beta": true
     },
@@ -34,7 +34,7 @@
       "model": "SMK-37 Pro",
       "product": "SMK-37 Pro_911",
       "pkg": "../firmware/saadet-smk37-pro-1.1.0.fwsc",
-      "sha256": "a130cd71285afc6ccb865447c9e040e701835146f639e24e4ad6bb3dd5746846",
+      "sha256": "d245e13f861eba86c99faadcaac491f63389dce28748096b8e5027a75e1417a6",
       "size": 654550,
       "beta": true
     }
@@ -46,12 +46,12 @@
     "licence": "MIT",
     "source": "https://github.com/jvitkauskas/m-bootloader"
   },
-  "commit": "9bd332662cc3fff889cec142796d39aee2bf4428",
+  "commit": "68f34362e85e93014bda605afd0922bec4e75053",
   "base": "3c4a57eea659",
-  "built": "2026-11-27T17:23:30+00:00",
+  "built": "2026-11-27T22:04:58+00:00",
   "source": {
-    "sha256": "2e097169704bdd0c05a68d096afc7bb92321dbee4c3264a80b06b45bede5b5f5",
-    "commit": "9bd332662cc3fff889cec142796d39aee2bf4428",
+    "sha256": "9fc3f9b2d2c7f27ece8d85498b03e4baf3ed6090e21fecf7fd3f31b9a706001a",
+    "commit": "68f34362e85e93014bda605afd0922bec4e75053",
     "licence": "MPL-2.0",
     "dependencies": {
       "fm1-base": "3c4a57eea659f942b0c80a99949dddafc094a57b",

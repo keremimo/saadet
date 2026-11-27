@@ -1158,6 +1158,7 @@ return { INFO, isMbootId, MBOOT_SMK, parseInfo, askInfo, bootRelease, olderBoot,
 const __flow_js = (() => {
 const { ufwEntries } = __fm1pkg_js;
 const { MBOOT_SMK } = __mboot_js;
+const { PORT_NAMES, livePorts, usualName } = __fm1ports_js;
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (C) 2026 Kerem Kilic (Ellic Studio)
 // Portions Copyright (C) 2026 Charles Vestal
@@ -1274,7 +1275,36 @@ function afterFailure(code, phase) {
   return "safe";
 }
 
-return { IS_OTA, PORTS, modelOf, releaseVersion, describeDevice, planFor, progressModel, remaining, afterFailure };
+// Why Find device found nothing, from the ports Web MIDI lists (issue #6): { code, ports, names }.
+//  "noport": no port with a usual name, so the unit's MIDI port is not there at all (a charging-only cable, the unit
+//            off, or the computer did not start its USB device; on Windows, Device Manager shows it with a warning)
+//  "inuse": one is there, but it would not open or stays pending: another app holds it (Windows' legacy MIDI lets one
+//           app at a time open a port); ports names them
+//  "notfound": there and open, and nothing answered
+// names: every port listed, as "in: A, B; out: C", for a report. A port this opened is closed again, so the check
+// never holds it from the app the user is told to use.
+async function whyNotFound(access, names = [...PORT_NAMES, ...PORTS]) {
+  const ins = livePorts(access.inputs), outs = livePorts(access.outputs);
+  const list = (ps) => ps.map((p) => p.name || "?").join(", ") || "none";
+  const all = `in: ${list(ins)}; out: ${list(outs)}`;
+  const ours = [...ins, ...outs].filter((p) => usualName(p.name, names));
+  if (!ours.length) return { code: "noport", ports: "", names: all };
+  const held = [];
+  for (const p of ours) {
+    const was = p.connection;
+    try {
+      await p.open();
+      if (p.connection !== "open") held.push(p.name);
+    } catch (_) {
+      held.push(p.name);
+    }
+    if (was === "closed" && p.connection !== "closed") { try { await p.close(); } catch (_) { /* closing is best effort */ } }
+  }
+  const uniq = [...new Set(held)];
+  return { code: uniq.length ? "inuse" : "notfound", ports: uniq.join(", "), names: all };
+}
+
+return { IS_OTA, PORTS, modelOf, releaseVersion, describeDevice, planFor, progressModel, remaining, afterFailure, whyNotFound };
 })();
 
 /* ---- transfer.js ---- */
@@ -1515,7 +1545,7 @@ const { productOf, logicalImage } = __fm1pkg_js;
 const { SteadyUpdater } = __transfer_js;
 const { hold, busyElsewhere } = __keepalive_js;
 const { askInfo, isMbootId, olderBoot, flashChip } = __mboot_js;
-const { IS_OTA, PORTS, describeDevice, planFor, progressModel, remaining, afterFailure } = __flow_js;
+const { IS_OTA, PORTS, describeDevice, planFor, progressModel, remaining, afterFailure, whyNotFound } = __flow_js;
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (C) 2026 Kerem Kilic (Ellic Studio)
 // Portions Copyright (C) 2026 Charles Vestal
@@ -1582,6 +1612,9 @@ const TEXT = {
     nomidi: "This browser can't reach USB MIDI devices. Open this page in Chrome or Edge on a computer.",
     denied: "MIDI access was not allowed. Allow MIDI devices in the site settings (the icon in the address bar), then press Find device again.",
     notfound: "No FM-1 or SMK-37 answered. Check that it is on and connected with a data cable (not a charging-only one), close other apps and tabs that use MIDI, then look again.",
+    noport: "No FM-1 or SMK-37 shows up as a MIDI port on this computer. Check that it is on and connected with a data cable (not a charging-only one). On Windows, look in Device Manager under Sound, video and game controllers: a warning there means Windows did not start it. A unit on Saadet 1.0.0 refuses some of Windows' audio requests and may not start there: update it once from a Mac or a Linux computer.",
+    inuse: "Another app or tab has the unit's MIDI port open ({port}): on Windows only one app at a time can use a port. Close M-UPGRADE, DAWs, Saadet Studio and this page's other tabs, then look again.",
+    portsSeen: "MIDI ports seen: {names}.",
     busy: "An installation is already running in another tab. Finish it there first.",
     loadfail: "The firmware package could not be loaded: {m}", badpkg: "The firmware package is damaged. Reload the page.",
     nopkg: "There is no firmware package beside this page. Try the demo instead:",
@@ -1672,7 +1705,7 @@ const st = {
   pkgs: {},                                           // the release's packages by model: { model, product, pkg, sha256, beta, image }
   access: null, dev: null,                            // the MIDI access; the device found: { id, info, kind, model, version, text }
   running: false, run: null,                          // the install under way (its screen's state)
-  connErr: null, stockErr: null, demo: null,
+  connErr: null, connWhy: null, stockErr: null, demo: null,
 };
 const ver = () => (st.meta ? st.meta.version : "");
 const pkgFor = (dev) => (dev && st.pkgs[dev.model]) || null;    /* the package for the device found */
@@ -1798,13 +1831,17 @@ let finding = false;
 async function connect() {
   if (finding || st.running) return;
   finding = true;
-  st.connErr = null;
+  st.connErr = null; st.connWhy = null;
   render();
   try {
     st.access = await midi();
     if (await busyElsewhere()) throw fail("busy", "busy");
     const dev = await updater().findAny();
-    if (!dev) { st.dev = null; throw fail("notfound", "not found"); }
+    if (!dev) {
+      st.dev = null;
+      st.connWhy = await whyNotFound(st.access).catch(() => null);   /* no port, a port held, or no answer (#6) */
+      throw fail(st.connWhy?.code || "notfound", "not found");
+    }
     /* in update mode under MIDI mode's identity: m-bootloader's MIDI mode answers 0x12, fm1-base's loader nothing */
     const info = isMbootId(dev.id) ? await askInfo(dev.link) : null;
     dev.link.close();
@@ -1817,7 +1854,7 @@ async function connect() {
     const p = pkgFor(st.dev);
     if (p && !(await loadPackage(p))) st.dev = null;
   } catch (e) {
-    st.connErr = ["nomidi", "denied", "notfound", "busy"].includes(e.code) ? e.code : "notfound";
+    st.connErr = ["nomidi", "denied", "notfound", "noport", "inuse", "busy"].includes(e.code) ? e.code : "notfound";
   }
   finding = false;
   render();
@@ -1853,7 +1890,8 @@ function render() {
   else fb.append(t(dev || st.connErr ? "findAgain" : "find"));
   fb.disabled = finding || st.running || !Object.keys(st.pkgs).length || !$("pagefail").hidden;
   fb.classList.toggle("primary", !dev);
-  $("connmsg").textContent = st.connErr ? t(st.connErr) : "";
+  $("connmsg").textContent = st.connErr ? t(st.connErr, { port: st.connWhy?.ports }) +
+    (st.connWhy ? " " + t("portsSeen", { names: st.connWhy.names }) : "") : "";
   $("device").hidden = !dev;
   if (dev) {
     const words = { loader: "devLoader", this: "devThis", saadet: "devSaadet", dev: "devDev", stock: "devStock",
