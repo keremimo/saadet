@@ -57,7 +57,7 @@ class SiteTest(unittest.TestCase):
         self.assertEqual((o / "firmware/LICENSE").read_bytes(), (ROOT / "LICENSE").read_bytes())
         self.assertEqual((o / "firmware/LICENSING.md").read_bytes(), (ROOT / "LICENSING.md").read_bytes())
         manual = (o / "manual/index.html").read_text()
-        self.assertNotIn("../../docs/UI.md", manual)
+        self.assertNotIn("../../docs/", manual)
         self.assertIn("https://github.com/keremimo/saadet/blob/", manual)
 
     def test_words_for_the_screen_reader(self):
