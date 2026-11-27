@@ -1,9 +1,66 @@
-# Saadet 1.0.5
+# Saadet 1.1.0
 
-A fix release on Saadet 1.0.4 for the M-VAVE FM-1 and, in beta, the M-VAVE SMK-37: held chords stop pumping, the
-MOD ENV works on every synth engine, and the FM-1 Screen Reader finds Saadet's words. The SMK-37 packages keep their
-identities (`SMK-37 Elite_910` and so on), so an SMK-37 on 1.0.0 to 1.0.4 shows as up to date in the installer: press
-**Reinstall** to get the changes below.
+A feature release on Saadet 1.0.5 for the M-VAVE FM-1 and, in beta, the M-VAVE SMK-37. On the SMK-37, DAW mode turns
+the keyboard into a low-latency MIDI controller for a computer. Both take and send MIDI program changes with Bank
+Select, and GLOBAL > AUTOSAVE can stop the state being saved at rest. The SMK-37 packages take new identities
+(`SMK-37 Elite_911` and so on), so the installer offers 1.1 to an SMK-37 on any 1.0 release as an update.
+
+## New in 1.1
+
+### DAW mode (SMK-37)
+
+- Hold `<` and `>` together for a moment, or set GLOBAL > DAW's MODE: the keyboard becomes a MIDI controller. The
+  engines stop and the output goes quiet; everything goes out over USB, the TRS jack and Bluetooth, made in the key
+  scan's own tick, which runs at 40 kHz in this mode, and sent before the tick ends. The same pair, held again, plays
+  the sound that was there before. Every note that went out ends at a switch.
+- The keys play on KEYS CH through SCALE, CHORD, ARP and its drone, the latch and the octave, as on HOME. With ARP on,
+  its notes go out and the keys' do not.
+- The pads play eight banks, A to H, of the MPC Sample's default pad notes on PADS CH (A01 = 36), stepped with `<`
+  and `>` or picked on the top row while KNOB BANK and FADER BANK are held. Two more banks sit beside them: SCALE, a
+  scale degree a pad on KEYS CH, and PROG, a Bank Select and program change a pad, each pad with its own bank,
+  program and channel (hold the pad and turn K1, K2 and K3; each turn sends, so you hear where you are). NOTE REPEAT
+  held retriggers the pads held at ARP's RATE. GLOBAL > DAW OUT's PRESSURE sends the pads' pressure, per pad (POLY)
+  or the hardest pad's as channel pressure (CHAN); it is off at first.
+- K1..K8 send controllers on CC CH in four banks (KNOB BANK), as absolute values or BINARY (64 + the step, which DAWs
+  call Binary offset). The faders send controllers in two banks (FADER BANK); FX, CHORD, PARA and BT send controllers
+  too. SEQ PLAY sends MIDI Start and Stop, and the clock goes out while TEMPO's CLOCK is Saadet's own. The wheels
+  and the pedal send pitch bend, CC 1 and CC 64. docs/SMK37.md lists every number.
+- The TRS jack sends notes before controllers, only a controller's latest value, and running status (RUN ST turns it
+  off). GLOBAL > DAW > LATENCY shows the last second's figures: how long USB packets waited for the computer, how
+  long TRS messages took to their last byte, and the tick's cost. USB audio stays on.
+- Nothing is written to the flash while DAW mode is on: a write stops the scan for about 17 ms. Settings changed
+  meanwhile, the sound and MASTER are saved once the mode is off again. The mode itself is saved as it starts, so
+  AT BOOT LAST powers on in it; hold `<` or `>` while switching on to start as a synth instead (a start that failed
+  does the same).
+
+### Program change
+
+- Saadet takes MIDI program changes with Bank Select. One on IN CH loads a sound into part A; with two parts on, one
+  on B CH loads part B, as LIBRARY loads it. A sound's place is (CC 0 × 128 + CC 32) × 128 + the program: the 384
+  user slots first (banks 0 to 2), then the factory sounds in LIBRARY's order from place 384 (P5, FM6, CZ-1, JUNO-106,
+  HYDRA, PPG). docs/UI.md has the table. A run of program changes loads only the last, 30 ms after it, and a note
+  right behind one waits for its sound, 100 ms at most. Bank Select alone does nothing, an empty slot loads nothing,
+  and performances cannot be picked this way. A user slot keeps its place; the factory places move if a release
+  adds factory sounds.
+- Saadet sends them. A sound picked on the panel (LIBRARY, PRESETS, ALGORITHM, a favourite) goes out as CC 0, CC 32
+  and the program change, on OUT CH for part A or B CH for part B, so a sequencer track or a recorder follows it.
+  GLOBAL > MIDI's PC OUT (K4) turns this off. It is on at first, so a unit updated to 1.1 starts sending them. A
+  sound loaded by an incoming program change is never sent back, and a performance sends nothing.
+
+### Autosave
+
+- GLOBAL > AUTOSAVE, on at first, as before: the sound playing, its edits and the rest of the state go into the flash
+  a few seconds after the last touch, once nothing sounds, and come back at power-on. Off, they stay as last saved,
+  and power-on brings that back. HYDRA's user waves are kept either way. A knob turn now counts as a touch, so the
+  save also waits for the knobs to rest.
+
+## Fixed in 1.1
+
+- Choice names of six letters lost their last letter on the screen (15 MIN showed as 15 MI, NORMAL as NORMA). They
+  show whole.
+- `tools/fm1_install.py` waited for an update loader named after a Saadet package's whole identity
+  (`ota-FM-1_9010005`), which fm1-base's loader never answers to. It now waits for the model's `ota-FM-1_900`, as the
+  web installer does, and resumes there too.
 
 ## Fixed in 1.0.5
 
@@ -200,6 +257,8 @@ in beta.
 - Native 24-bit audio, stereo USB playback and synth-master capture at 44.1 kHz.
 - USB, TRS and Bluetooth MIDI. GLOBAL > BLE manages the phone/computer link;
   GLOBAL > DEV discovers and connects an external Bluetooth MIDI device. One Bluetooth link at a time.
+- MIDI program changes with Bank Select, taken and sent (GLOBAL > MIDI's PC OUT).
+- On the SMK-37, DAW mode: the keyboard, pads, knobs and faders as a low-latency MIDI controller.
 - The last successfully connected outgoing MIDI device is remembered and retried after boot or connection
   loss, with increasing delays up to 30 seconds. Disconnect and Radio Off stop retries; Forget clears it.
 - Automatic last-sound recall, complete Saadet backups, Saadet Studio and a browser-based USB installer.
@@ -243,6 +302,13 @@ held chord; the build runs on an SMK-37 Elite, but its sound has not been compar
 restore is tested against the firmware's own checks on the host; it has not yet restored a unit. 1.0.4's JUNO-106
 filter is tested on the host against the service manual's calibration and the whistle's level against a pulse; it has
 not been heard on a unit or compared with an instrument.
+
+1.1's DAW mode was played on an SMK-37 Elite over USB, switching both ways with `<` and `>`, and its PROG pads changed
+presets on an MPC Sample. Measured there over 20 seconds: the tick took 32 µs at most, and the clock went out at 48
+pulses a second at 120 BPM. Not yet checked on a unit: DAW mode over the TRS jack, the LATENCY figures against a logic
+analyzer, the pads' pressure and velocity, and the Pro and MKE-P37. Program changes received over USB were checked on
+the Elite (Bank Select alone, a burst loading only the last, a place past the last sound); sending them from a panel
+pick, and both directions on an FM-1, are tested on the host only.
 
 The preparation tools do not install or publish anything. BUILD_INFO.json and SHA256SUMS identify the exact
 package and corresponding source; VERIFICATION.json records the completed automated preparation checks.

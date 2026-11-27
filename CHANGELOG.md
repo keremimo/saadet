@@ -2,6 +2,24 @@
 
 Each release in short. The full notes for the current release are in [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
+## 1.1.0 (27 November 2026)
+
+### Added
+
+- **DAW mode (SMK-37)**: hold `<` and `>` and the keyboard becomes a low-latency MIDI controller. Keys through SCALE,
+  CHORD and ARP; pads as the MPC Sample's eight banks, a SCALE bank and a PROG bank of per-pad Bank Select and program
+  changes; knobs, faders and buttons as CCs; Start, Stop and clock. Made in the 40 kHz scan tick, with notes before
+  controllers on the TRS jack and GLOBAL > DAW > LATENCY. Nothing goes into the flash while it is on.
+- **Program change**: Saadet loads a sound on a program change with Bank Select, place (CC 0 × 128 + CC 32) × 128 +
+  program, user slots first, and sends one when a sound is picked on the panel (GLOBAL > MIDI PC OUT, on at first).
+- **GLOBAL > AUTOSAVE**: off keeps the state as last saved; on, as before, saves it at rest.
+
+### Fixed
+
+- **Six-letter names** on the screen lost their last letter (15 MIN, NORMAL).
+- **`tools/fm1_install.py`** waited for an update loader named after a Saadet package's whole identity; it now uses
+  the model's `ota-..._900`.
+
 ## 1.0.5 (12 November 2026)
 
 ### Fixed

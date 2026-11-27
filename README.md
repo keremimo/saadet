@@ -20,8 +20,10 @@ panel or in [Saadet Studio](https://saadet.ellicstudio.com), with factory librar
 
 - **Perform:** arpeggiator, HOLD, chords, strum, scales and microtonal tuning.
 - **Keep your sounds:** favourites, 384 shared user slots and automatic last-sound recall.
-- **Connect:** USB MIDI, TRS MIDI input and Bluetooth MIDI; stereo USB playback
+- **Connect:** USB MIDI, TRS MIDI input and Bluetooth MIDI, with program changes in and out; stereo USB playback
   and synth-master capture at 44.1 kHz, with 16/24-bit USB formats.
+- **SMK-37 DAW mode:** hold `<` and `>` and the keyboard, pads, knobs and faders become a low-latency MIDI controller
+  for your DAW ([guide](docs/SMK37.md#daw-mode)).
 
 <p align="center">
   <a href="assets/readme/engine-map.png"><img src="assets/readme/engine-map.png" width="48%" alt="Four engine architectures: Prophet subtractive synthesis, FM6 six-operator FM, CZ-1 phase distortion and JUNO-106 with stereo chorus."></a>

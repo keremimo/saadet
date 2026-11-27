@@ -81,6 +81,7 @@ that went out ends at a switch.
 | Faders | CC, two banks (FADER BANK): 28-31, 80-83, where the fader stands |
 | FX, CHORD, PARA, BT | CC 118, 119, 15, 9: 127 down, 0 up |
 | NOTE REPEAT | Held: the pads held retrigger at ARP's RATE |
+| Pad pressure | GLOBAL > DAW OUT's PRESSURE: POLY sends each held pad's, with its note on its channel; CHAN the hardest pad's as channel pressure on PADS CH; OFF at first |
 | SEQ PLAY | MIDI Start and Stop. The clock (24 a beat) goes out while TEMPO's CLOCK is Saadet's own |
 | Wheels, pedal | Pitch bend and CC 1 on KEYS CH; CC 64, the notes it holds waiting for it |
 
