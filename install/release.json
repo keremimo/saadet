@@ -1,41 +1,41 @@
 {
   "name": "Saadet",
-  "version": "1.0.5",
-  "product": "FM-1_9010005",
+  "version": "1.1.0",
+  "product": "FM-1_9010100",
   "dev": false,
-  "pkg": "../firmware/saadet-1.0.5.fwsc",
-  "sha256": "83c8a46b19cfed5db2372b65d3da39d693180cceb1ae4764fe44ddf814ad4982",
+  "pkg": "../firmware/saadet-1.1.0.fwsc",
+  "sha256": "1beaf67fbfd19a5a39e4f5910ef1de3bdb9d0f1851eefa58c8fc6ee4ff0f7607",
   "size": 611490,
   "packages": [
     {
       "model": "FM-1",
-      "product": "FM-1_9010005",
-      "pkg": "../firmware/saadet-1.0.5.fwsc",
-      "sha256": "83c8a46b19cfed5db2372b65d3da39d693180cceb1ae4764fe44ddf814ad4982",
+      "product": "FM-1_9010100",
+      "pkg": "../firmware/saadet-1.1.0.fwsc",
+      "sha256": "1beaf67fbfd19a5a39e4f5910ef1de3bdb9d0f1851eefa58c8fc6ee4ff0f7607",
       "size": 611490
     },
     {
       "model": "MKE-P37",
-      "product": "MKE-P37_910",
-      "pkg": "../firmware/saadet-mke-p37-1.0.5.fwsc",
-      "sha256": "e0f1337f1148357931b9ea26628f6c9ff7c85038ce0c39fa8c02a35ba988e5fc",
-      "size": 654350,
+      "product": "MKE-P37_911",
+      "pkg": "../firmware/saadet-mke-p37-1.1.0.fwsc",
+      "sha256": "29b44616aa66d02231a61ea6ea222985b5bf6594f4dcc4c6854843b79a706fbc",
+      "size": 654546,
       "beta": true
     },
     {
       "model": "SMK-37 Elite",
-      "product": "SMK-37 Elite_910",
-      "pkg": "../firmware/saadet-smk37-elite-1.0.5.fwsc",
-      "sha256": "fe6f15e97ba64b20b77b1e04b7ecf6c8db3c5cca65b72fb5ee6347fc08db6534",
-      "size": 654354,
+      "product": "SMK-37 Elite_911",
+      "pkg": "../firmware/saadet-smk37-elite-1.1.0.fwsc",
+      "sha256": "c19b10a15b6737b6deed0755ef583ab340c307cd6ae4e8578e051df9f53758d9",
+      "size": 654550,
       "beta": true
     },
     {
       "model": "SMK-37 Pro",
-      "product": "SMK-37 Pro_910",
-      "pkg": "../firmware/saadet-smk37-pro-1.0.5.fwsc",
-      "sha256": "756f89404f4b094399e87cca31793e9265ef793704a19442f73714d5d672c2f3",
-      "size": 654350,
+      "product": "SMK-37 Pro_911",
+      "pkg": "../firmware/saadet-smk37-pro-1.1.0.fwsc",
+      "sha256": "a130cd71285afc6ccb865447c9e040e701835146f639e24e4ad6bb3dd5746846",
+      "size": 654550,
       "beta": true
     }
   ],
@@ -46,12 +46,12 @@
     "licence": "MIT",
     "source": "https://github.com/jvitkauskas/m-bootloader"
   },
-  "commit": "d4ae975ff3e6d8d371500b9918dbbedcfb7cd208",
+  "commit": "9bd332662cc3fff889cec142796d39aee2bf4428",
   "base": "3c4a57eea659",
-  "built": "2026-11-12T05:03:10+00:00",
+  "built": "2026-11-27T17:23:30+00:00",
   "source": {
-    "sha256": "6245a07cf8340a9d9f7788eb2996be49ba706ac1fa116c02fb16405d757ed83c",
-    "commit": "d4ae975ff3e6d8d371500b9918dbbedcfb7cd208",
+    "sha256": "2e097169704bdd0c05a68d096afc7bb92321dbee4c3264a80b06b45bede5b5f5",
+    "commit": "9bd332662cc3fff889cec142796d39aee2bf4428",
     "licence": "MPL-2.0",
     "dependencies": {
       "fm1-base": "3c4a57eea659f942b0c80a99949dddafc094a57b",
@@ -61,7 +61,7 @@
       "fm1-base": "0868ac55e03896d0fae56f5fbeb0ba11a28174d9",
       "felucca-bsp": "33878ab51d452beacf9268edc2f6a6a7bec29a79"
     },
-    "zip": "../firmware/saadet-1.0.5-source.zip"
+    "zip": "../firmware/saadet-1.1.0-source.zip"
   },
   "licences": "../firmware/LICENSING.md"
 }
