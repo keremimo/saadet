@@ -57,6 +57,37 @@ A **performance** keeps both parts' whole sounds, the mode, the split, B CH and 
 not keep the tempo or IN CH and OUT CH. With two parts on, SAVE has a second page, PERFORM: turn SELECT to reach it, then choose a
 slot, spell a name and press SAVE. LIBRARY's last list, PERFORM, loads one when K1 rests; K4 and FX delete it.
 
+## Program change
+
+Saadet takes and sends MIDI program changes with Bank Select. A program is sent as 0..127 and shown as 1..128. A sound's
+**place** is (CC 0 × 128 + CC 32) × 128 + the program; the bank is CC 0 × 128 + CC 32.
+
+| Places | Bank, program (shown) | Sounds |
+| --- | --- | --- |
+| 0..383 | 0, 1 .. 2, 128 | User slots U001..U384 |
+| 384..584 | 3, 1 .. 4, 73 | P5 |
+| 585..609 | 4, 74 .. 4, 98 | FM6 |
+| 610..674 | 4, 99 .. 5, 35 | CZ-1 |
+| 675..803 | 5, 36 .. 6, 36 | J106 |
+| 804..820 | 6, 37 .. 6, 53 | HYDRA |
+| 821..921 | 6, 54 .. 7, 26 | PPG |
+
+The factory sounds follow LIBRARY's order, each engine's list in turn. A user slot keeps its place; the factory places move
+if a release adds factory sounds.
+
+**Receive.** A program change on IN CH loads a sound into part A; with two parts on, one on B CH loads part B. The sound
+loads as LIBRARY loads it. Bank Select alone does nothing: each channel keeps its last CC 0 and CC 32 until the next. An empty
+slot, or a place past the last sound, loads nothing. A run of program changes, from a knob or a held PROG button, loads only
+the last, 30 ms after it. A note that follows a program change waits for its sound (100 ms at most). Performances cannot be
+picked by program change.
+
+**Send.** **GLOBAL > MIDI K4 PC OUT** (device setting, default ON): a sound picked on the panel (LIBRARY, PRESETS, ALGORITHM, a
+favourite) goes out as CC 0, CC 32, then the program change, on OUT CH for part A or B CH for part B. A sequencer track or a
+recorder then follows. A sound loaded by an incoming program change is never sent back. A performance sends nothing.
+
+MIDI has no next or previous program message. A controller's PROG + and - buttons send whole program numbers, counted on
+from the last one it sent.
+
 ## Bluetooth (experimental platform build)
 
 Saadet has one Bluetooth link at a time: a phone or computer connected to it, or

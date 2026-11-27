@@ -49,7 +49,7 @@ static struct {
     uint8_t arrows, arrows_done, daw_booted;       /* < and > down together; the switch made; DAW mode at power-on */
     int8_t arrow_d;                                /* the last arrow's step, taken back when the other joins it */
     uint32_t arrows_t, arrow_t, daw_fseq, daw_fader_t, daw_kseq, daw_knob_t, daw_lat_t;
-    uint32_t daw_edit_t;                           /* DAW mode's PROG: K1 or K2 turned last (fm1_ms | 1), for its card */
+    uint32_t daw_edit_t;                           /* DAW mode's PROG: K1, K2 or K3 turned last (fm1_ms | 1), for its card */
     uint8_t daw_edit_k;
 } smk = {.fbank = BK_ENV, .snd_src = 255u, .master_was = 0xFFFFFFFFu};
 
@@ -156,18 +156,22 @@ static int smk_daw_editing(void)
 }
 static int smk_k5_lent(void) { return daw_req ? daw.knobs || smk_daw_editing() : smk_knobs8(); }   /* (DAW mode: K5 is a
                                                                                                     * CC knob) */
-static void smk_daw_edit(uint32_t k, int32_t s)  /* the held PROG pad: K1 its program, K2 its channel (KEYS, 1..16) */
+/* the held PROG pad: K1 its program, K2 its channel (KEYS, 1..16), K3 its bank (0..16383: quick turns go further) */
+static void smk_daw_edit(uint32_t k, int32_t s)
 {
     uint32_t p = daw.prog_pad & 15u, i = daw_pad_num(p) - 1u, dt = fm1_ms - (smk.daw_edit_t & ~1u);
-    int32_t v;
-    if (k > 1u)
+    int32_t v, quick = smk.daw_edit_k == k && smk.daw_edit_t;
+    if (k > 2u)
         return;
     if (k == 0u) {
-        v = clamp((int32_t)settings_daw_prog[i] + s * (dt < 60u && smk.daw_edit_k == 0u ? 4 : 1), 0, 127);
+        v = clamp((int32_t)settings_daw_prog[i] + s * (quick && dt < 60u ? 4 : 1), 0, 127);
         if (v != settings_daw_prog[i]) settings_daw_prog[i] = (uint8_t)v; else v = -1;
-    } else {
+    } else if (k == 1u) {
         v = clamp((int32_t)settings_daw_pch[i] + s, 0, 16);
         if (v != settings_daw_pch[i]) settings_daw_pch[i] = (uint8_t)v; else v = -1;
+    } else {
+        v = clamp((int32_t)settings_daw_pbank[i] + s * (quick && dt < 25u ? 16 : quick && dt < 60u ? 4 : 1), 0, 16383);
+        if (v != settings_daw_pbank[i]) settings_daw_pbank[i] = (uint16_t)v; else v = -1;
     }
     smk.daw_edit_t = fm1_ms | 1u;
     smk.daw_edit_k = (uint8_t)k;
@@ -192,7 +196,7 @@ static void smk_pad_bank(uint32_t m)
 static int smk_knob_taken(uint32_t k, int32_t s)
 {
     smk.fader_t = 0;                               /* (the strip is the knobs' again) */
-    if (smk_daw_editing()) {                       /* DAW mode's PROG: a held pad's program and channel */
+    if (smk_daw_editing()) {                       /* DAW mode's PROG: a held pad's program, channel and bank */
         smk_daw_edit(k, s);
         return 1;
     }
@@ -994,7 +998,7 @@ static void smk_daw_view(ui_vm_t *v)
             v->droot |= (uint16_t)(1u << p);
     }
     if (b == DAW_PROG) {
-        str_cpy(v->drange, "HOLD A PAD: K1 PROG, K2 CH", sizeof v->drange);
+        str_cpy(v->drange, "HOLD: K1 PROG, K2 CH, K3 BANK", sizeof v->drange);
     } else if (b == DAW_SCALE) {
         str_cpy(v->drange, N_NOTE[TSEL->p[P_ROOT] % 12], sizeof v->drange);
         str_cpy(v->drange + str_len(v->drange), " ", sizeof v->drange - str_len(v->drange));
@@ -1047,16 +1051,22 @@ static void smk_daw_view(ui_vm_t *v)
         str_cpy(o + str_len(o), "  ", sizeof v->dlast - str_len(o));
         fmt_int(o + str_len(o), daw.last.val);
         break;
-    case DL_PROG: {                                /* PAD 05  PROG 12  CH 1 */
+    case DL_PROG: {                                /* PAD 05  PROG 12  CH 1, or PAD 05  BANK 1  PROG 12 */
         uint32_t num = daw_pad_num(daw.last.idx);
         str_cpy(o, "PAD ", sizeof v->dlast);
         o[4] = (char)('0' + num / 10u);
         o[5] = (char)('0' + num % 10u);
         o[6] = 0;
-        str_cpy(o + 6, "  PROG ", sizeof v->dlast - 6u);
+        if (daw.last.pbank) {                      /* (a bank above 0 takes the channel's room: 220 px) */
+            str_cpy(o + 6, "  BANK ", sizeof v->dlast - 6u);
+            fmt_int(o + str_len(o), daw.last.pbank);
+        }
+        str_cpy(o + str_len(o), "  PROG ", sizeof v->dlast - str_len(o));
         fmt_int(o + str_len(o), daw.last.num + 1);
-        str_cpy(o + str_len(o), "  CH ", sizeof v->dlast - str_len(o));
-        fmt_int(o + str_len(o), daw.last.val);
+        if (!daw.last.pbank) {
+            str_cpy(o + str_len(o), "  CH ", sizeof v->dlast - str_len(o));
+            fmt_int(o + str_len(o), daw.last.val);
+        }
         break;
     }
     case DL_START: str_cpy(o, "START", sizeof v->dlast); break;
@@ -1092,7 +1102,7 @@ static void smk_daw_view(ui_vm_t *v)
         str_cpy(o + str_len(o), "  CC CH ", sizeof v->state - str_len(o));
         fmt_int(o + str_len(o), settings_daw_cc);
     }
-    if (smk_daw_editing()) {                       /* PROG, a pad held: its program and its channel */
+    if (smk_daw_editing()) {                       /* PROG, a pad held: its program, its channel and its bank */
         uint32_t pp = daw.prog_pad & 15u, c = settings_daw_pch[daw_pad_num(pp) - 1u];
         memset(&v->col[0], 0, sizeof v->col[0]);
         v->col[0].on = 1;
@@ -1107,6 +1117,10 @@ static void smk_daw_view(ui_vm_t *v)
         else str_cpy(v->col[1].val, "KEYS", sizeof v->col[1].val);
         v->col[1].bar = BAR_NONE;
         memset(&v->col[2], 0, 2u * sizeof v->col[2]);
+        v->col[2].on = 1;
+        str_cpy(v->col[2].label, "BANK", sizeof v->col[2].label);
+        fmt_int(v->col[2].val, (int32_t)daw_prog_bank(pp));
+        v->col[2].bar = BAR_NONE;
         v->hot = smk.daw_edit_t && fm1_ms - (smk.daw_edit_t & ~1u) < SMK_STRIP_MS ? smk.daw_edit_k : 4u;
         return;
     }

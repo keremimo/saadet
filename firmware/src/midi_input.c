@@ -1,8 +1,9 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 Kerem Kilic (Ellic Studio) */
 /* MIDI performance input: notes with per-channel ownership, the sustain pedal, pitch bend and its sensitivity (RPN 0),
- * and the channel mode messages. Included by seq.c after midi_param.c; midi_event runs in the audio ISR's control
- * step (events_block), once per channel voice message.
+ * the channel mode messages, and program change with Bank Select (a part's sound, loaded by the main loop: ui_lib.c
+ * lib_pc_poll). Included by seq.c after midi_param.c; midi_event runs in the audio ISR's control step (events_block),
+ * once per channel voice message.
  * Each of the 16 channels keeps its own bend, sensitivity, pedal and RPN selection, whichever port its messages came
  * in on. A channel owns the notes it started, per track: its note-offs, pedal and All Notes Off end exactly those,
  * even after the routing changed. Its bend, sensitivity and mode messages act on its targets: the tracks it routes to
@@ -12,7 +13,16 @@ static struct {
     uint8_t semi, cents;         /* the bend's sensitivity (RPN 0): 0..24 semitones, 0..99 cents */
     uint8_t rpn[2];              /* the selected RPN, MSB and LSB: 127 / 127 = none (also after an NRPN) */
     uint8_t pedal;               /* CC64 down */
+    uint8_t bank[2];             /* Bank Select, CC0 (MSB) and CC32 (LSB): kept until the next, used by a program change */
 } midi_chan[16];
+/* program change: a part's sound asked for, its place + 1 (0: none) and when (fm1_ms). The place is (MSB x 128 + LSB) x
+ * 128 + the program: 0..383 the user slots, then the factory sounds (ui_lib.c lib_place_item). A newer one takes the
+ * older's place, so a burst loads only its last. midi_pc_hurry: a note waits for one (midi_pc_hold) */
+static volatile uint32_t midi_pc_want[NPART], midi_pc_ms[NPART];
+static volatile uint8_t midi_pc_hurry;
+#define MIDI_PC_REST_MS 30u      /* a part's last program change this long ago loads: a knob's or a held button's run of
+                                  * them loads its last */
+#define MIDI_PC_WAIT_MS 100u     /* a note waits this long at most for its part's sound (the main loop loads it) */
 /* bit per note: the notes each channel owns on each track (LAYER: on both), and of those the ones only the pedal keeps.
  * (NTRK + 1) x 256 bytes */
 static uint32_t midi_own[NTRK][16][4], midi_kept[16][4];
@@ -235,7 +245,32 @@ static void midi_input_reset(void)
         midi_chan[ch].cents = 0;
         midi_chan[ch].rpn[0] = midi_chan[ch].rpn[1] = 127;
         midi_chan[ch].pedal = 0;
+        midi_chan[ch].bank[0] = midi_chan[ch].bank[1] = 0;
     }
+    for (ch = 0; ch < NPART; ch++)
+        midi_pc_want[ch] = 0;
+    midi_pc_hurry = 0;
+}
+
+/* the part a program change on channel ch picks the sound of, -1: none. B CH part B's, with two parts on (in MULTI as
+ * its notes go); IN CH (OMNI: any other channel) part A's */
+static int32_t midi_pc_part(uint32_t ch)
+{
+    if (parts_mode() != PT_ONE && ch + 1u == (uint32_t)song.g[G_PCH2])
+        return 1;
+    return !song.g[G_ROUTE] || ch + 1u == (uint32_t)song.g[G_ROUTE] ? 0 : -1;
+}
+/* 1: a note on channel ch must wait, a part it plays has a program change still to load. What came after it waits too,
+ * in order, and the main loop loads at once (midi_pc_hurry); past MIDI_PC_WAIT_MS it plays on the sound there is */
+static int midi_pc_hold(uint32_t ch, uint32_t note)
+{
+    uint32_t parts = midi_note_parts(ch, note), p;
+    for (p = 0; p < NPART; p++)
+        if (((parts >> p) & 1u) && midi_pc_want[p] && fm1_ms - midi_pc_ms[p] < MIDI_PC_WAIT_MS) {
+            midi_pc_hurry = 1;
+            return 1;
+        }
+    return 0;
 }
 
 /* the MIDI notes track owns now, pressed or kept by a pedal */
@@ -249,13 +284,18 @@ static uint32_t midi_held_count(uint32_t track)
     return n;
 }
 
-/* the controllers kept per channel: CC64 pedal, RPN 0 (CC101 / CC100 select, CC6 / CC38 data entry; an NRPN, CC99 /
- * CC98, deselects), CC120 All Sound Off, CC121 Reset All Controllers, CC123 All Notes Off. CC96 / CC97 (increment),
- * CC122 (local) and CC124..127 (omni, mono / poly) do nothing */
+/* the controllers kept per channel: CC0 / CC32 Bank Select (nothing until a program change), CC64 pedal, RPN 0 (CC101 /
+ * CC100 select, CC6 / CC38 data entry; an NRPN, CC99 / CC98, deselects), CC120 All Sound Off, CC121 Reset All
+ * Controllers (Bank Select stays, as RP-015 has it), CC123 All Notes Off. CC96 / CC97 (increment), CC122 (local) and
+ * CC124..127 (omni, mono / poly) do nothing */
 static void midi_control(uint32_t ch, uint32_t cc, uint32_t v)
 {
     uint32_t mask, tr, i;
     switch (cc) {
+    case 0:
+    case 32:
+        midi_chan[ch].bank[cc != 0u] = (uint8_t)(v & 127u);
+        break;
     case 64:
         if (v >= 64u)
             midi_chan[ch].pedal = 1;
@@ -317,8 +357,8 @@ static void midi_control(uint32_t ch, uint32_t cc, uint32_t v)
 }
 
 /* one channel voice message: st the status without its channel, ch 0..15, data 0..127. The controllers go to the
- * modulation matrix of every track the channel reaches and to the mapped parameters of the one it edits, first; poly
- * pressure and program change are not handled here */
+ * modulation matrix of every track the channel reaches and to the mapped parameters of the one it edits, first; a
+ * program change asks the main loop for a part's sound (midi_pc_want); poly pressure is not handled here */
 static __attribute__((noinline)) void midi_event(uint32_t st, uint32_t ch, uint32_t d1, uint32_t d2)
 {
     if (st == 0x80u || (st == 0x90u && !d2)) {
@@ -339,5 +379,11 @@ static __attribute__((noinline)) void midi_event(uint32_t st, uint32_t ch, uint3
     } else if (st == 0xE0u) {
         midi_chan[ch].bend = (int16_t)((int32_t)(d1 | d2 << 7) - 8192);
         midi_bend_all(ch);
+    } else if (st == 0xC0u) {
+        int32_t p = midi_pc_part(ch);
+        if (p >= 0) {
+            midi_pc_want[p] = ((uint32_t)midi_chan[ch].bank[0] << 14 | (uint32_t)midi_chan[ch].bank[1] << 7 | d1) + 1u;
+            midi_pc_ms[p] = fm1_ms;
+        }
     }
 }

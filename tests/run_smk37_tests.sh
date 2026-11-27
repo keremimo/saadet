@@ -35,7 +35,7 @@ cp "$BASE/device/midi_trs_out.c" "$GEN/midi_trs_out.c"
 "$OUT/smk_base_daw_test" >"$OUT/smk_base_daw_test.log" 2>&1 || { cat "$OUT/smk_base_daw_test.log"; exit 1; }
 echo "ok smk_base_daw_test"
 # The instrument on the SMK's map: its settings, erase and UI suites.
-for name in ui_test ui_erase_test settings_test preferences_compat_test smk_daw_test; do
+for name in ui_test ui_erase_test settings_test preferences_compat_test smk_daw_test midi_program_test; do
     "$CC" -O2 -DAUDIO_FRAC_BITS=0 -DSAADET_SMK37=1 -w -Ibuild/gen -Ifirmware/src "tests/$name.c" -lm -pthread -o "$OUT/$name"
     mkdir -p "$OUT/$name.out"
     UI_PNG="$OUT/$name.out" "$OUT/$name" >"$OUT/$name.log" 2>&1 || { cat "$OUT/$name.log"; exit 1; }

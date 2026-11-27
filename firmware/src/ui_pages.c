@@ -248,9 +248,9 @@ static const ui_stop_t ST_GLO[] = {
     {"", "PARTS", PIC_READOUT, {FG(G_PMODE, "MODE"), FD(DEV_PART, "PART"), FG(G_PSPLIT, "SPLIT"), FG(G_PCH2, "B CH")}},
     {"", "TUNING", PIC_READOUT, {FG(G_A4, "A4"), FG(G_TUNE, "FINE"), F0, F0}},
 #ifdef SAADET_FM1_BASE
-    {"", "MIDI", PIC_READOUT, {FG(G_ROUTE, "IN CH"), FG(G_DRUMCH, "OUT CH"), FD(DEV_THRU, "THRU"), F0}},
+    {"", "MIDI", PIC_READOUT, {FG(G_ROUTE, "IN CH"), FG(G_DRUMCH, "OUT CH"), FD(DEV_THRU, "THRU"), FD(DEV_PCOUT, "PC OUT")}},
 #else
-    {"", "MIDI", PIC_READOUT, {FG(G_ROUTE, "IN CH"), FG(G_DRUMCH, "OUT CH"), F0, F0}},
+    {"", "MIDI", PIC_READOUT, {FG(G_ROUTE, "IN CH"), FG(G_DRUMCH, "OUT CH"), F0, FD(DEV_PCOUT, "PC OUT")}},
 #endif
 #ifdef SAADET_FM1_BASE
     {"", "BLE", PIC_BLE, {{FK_BLE, BL_RADIO, "RADIO", 0}, {FK_BLE, BL_DROP, "DROP", 0},

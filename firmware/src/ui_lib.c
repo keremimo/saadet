@@ -8,6 +8,7 @@
 static uint32_t ui_stop(uint32_t p);                      /* ui.c */
 static void ui_sound_name(char *b);
 static int up_load(uint32_t k);                           /* upreset.c */
+static int up_load_to(uint32_t k, uint32_t tr);
 static int up_store(uint32_t k, const char *name);
 static int up_delete(uint32_t k);
 static void up_name(uint32_t k, char *b);
@@ -107,12 +108,102 @@ static int32_t lib_find_now(uint32_t src)
     }
     return -1;
 }
-static void lib_load(const lib_item_t *it)
+/* program change's places (docs/UI.md, Program change): 0..383 the user slots U001..U384 (banks 0..2), from 384 the
+ * factory sounds in LIBRARY's order, engine by engine (a user slot keeps its place whatever a release adds). 0: no sound
+ * there (an empty slot, past the last) */
+static int lib_place_item(uint32_t place, lib_item_t *it)
 {
+    uint32_t e;
+    if (place < UP_SLOTS) {
+        if (!up_used(place))
+            return 0;
+        it->user = 1u;
+        it->eng = (uint8_t)up_engine(place);
+        it->idx = (uint16_t)place;
+        return 1;
+    }
+    place -= UP_SLOTS;
+    for (e = 0; e < NENG_SHOWN; e++) {
+        uint32_t eng = eng_vis(e), n = ENGINES[eng]->npresets;
+        if (place < n) {
+            it->user = 0;
+            it->eng = (uint8_t)eng;
+            it->idx = (uint16_t)place;
+            return 1;
+        }
+        place -= n;
+    }
+    return 0;
+}
+static int32_t lib_item_place(const lib_item_t *it)   /* -1: none (a performance) */
+{
+    uint32_t e, place = UP_SLOTS;
+    if (it->user)
+        return it->user == 1u ? (int32_t)it->idx : -1;
+    for (e = 0; e < NENG_SHOWN; e++) {
+        uint32_t eng = eng_vis(e);
+        if (eng == it->eng)
+            return (int32_t)(place + it->idx);
+        place += ENGINES[eng]->npresets;
+    }
+    return -1;
+}
+static void lib_load_to(uint32_t tr, const lib_item_t *it)   /* part tr's sound (a performance: both parts') */
+{
+    track_t *t = &trk[tr % NPART];
     if (it->user == 2u) perf_load(it->idx);
-    else if (it->user) up_load(it->idx);
-    else if (it->eng != TSEL->eng_req) engine_load_of(TSEL, it->eng, it->idx);
-    else apply_preset(it->idx);
+    else if (it->user) up_load_to(it->idx, tr % NPART);
+    else if (it->eng != t->eng_req) engine_load_of(t, it->eng, it->idx);
+    else apply_preset_to(t, it->idx);
+    if (tr != song.sel)
+        ui.force = 1;                                /* (the other part's name on the screen) */
+}
+/* PC OUT: the sound picked on the panel for part tr goes out on the part's channel (OUT CH, B CH) as Bank Select (CC 0,
+ * CC 32) and a program change, so a sequencer's track or a recorder follows. Never a sound a program change loaded
+ * (lib_pc_poll): what came in does not go back out */
+static void lib_pc_send(uint32_t tr, const lib_item_t *it)
+{
+    int32_t place = lib_item_place(it);
+    uint32_t ch;
+#ifdef SAADET_SMK37
+    if (daw_req)                                     /* (DAW mode's MIDI is the tick's alone) */
+        return;
+#endif
+    if (!settings_pc_out || place < 0)
+        return;
+    ch = trk_midi_ch(tr) & 15u;
+    midi_out_event(0x0Bu | (0xB0u | ch) << 8 | ((uint32_t)place >> 14) << 24);
+    midi_out_event(0x0Bu | (0xB0u | ch) << 8 | 32u << 16 | (((uint32_t)place >> 7) & 127u) << 24);
+    midi_out_event(0x0Cu | (0xC0u | ch) << 8 | ((uint32_t)place & 127u) << 16);
+}
+static void lib_load(const lib_item_t *it)       /* a sound picked on the panel: the selected part's */
+{
+    lib_load_to(song.sel, it);
+    lib_pc_send(song.sel, it);
+}
+/* program change (midi_input.c midi_pc_want): a part's sound asked for loads once its last request has rested
+ * MIDI_PC_REST_MS, or at once when a note waits for it; LIBRARY's loaders, here in the main loop, never in the audio
+ * path. A place with no sound: nothing. In DAW mode nothing loads */
+static void lib_pc_poll(uint32_t now)
+{
+    uint32_t p, want, hurry = midi_pc_hurry;
+    lib_item_t it;
+    for (p = 0; p < NPART; p++) {
+        if (!midi_pc_want[p] || (!hurry && now - midi_pc_ms[p] < MIDI_PC_REST_MS))
+            continue;
+        fm1_irq_off();
+        want = midi_pc_want[p];
+        midi_pc_want[p] = 0;
+        fm1_irq_on();
+#ifdef SAADET_SMK37
+        if (daw_req)
+            continue;
+#endif
+        if (want && p < trk_n() && lib_place_item(want - 1u, &it))
+            lib_load_to(p, &it);                     /* (no PC OUT: it came in) */
+    }
+    if (hurry)
+        midi_pc_hurry = 0;
 }
 static void lib_poll(uint32_t now, uint32_t rest)   /* the chosen sound at rest: it loads */
 {

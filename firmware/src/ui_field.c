@@ -16,9 +16,10 @@ typedef struct { uint8_t kind, id; const char *label; uint8_t sub; } ui_field_t;
  * MIDI THRU */
 #ifdef SAADET_SMK37
 enum { DEV_SLEEP, DEV_LIGHTS, DEV_BUDGET, DEV_THRU, DEV_PART, DEV_VEL, DEV_TRS, DEV_PADS, DEV_MASTER,
-       DEV_DMODE, DEV_DKEYS, DEV_DPADS, DEV_DCC, DEV_DKNOBS, DEV_DPRESS, DEV_DCLOCK, DEV_DRS, DEV_DBOOT, DEV_AUTOSAVE, DEV_N };
+       DEV_DMODE, DEV_DKEYS, DEV_DPADS, DEV_DCC, DEV_DKNOBS, DEV_DPRESS, DEV_DCLOCK, DEV_DRS, DEV_DBOOT, DEV_AUTOSAVE,
+       DEV_PCOUT, DEV_N };
 static const char *const N_DMODE[] = {"SYNTH", "DAW"};   /* GLOBAL > DAW (daw.c) */
-static const char *const N_DKNOBS[] = {"ABS", "REL"};
+static const char *const N_DKNOBS[] = {"ABS", "BINARY"};   /* (BINARY: 64 + the step, DAWs' Binary offset) */
 static const char *const N_DPRESS[] = {"OFF", "POLY", "CHAN"};
 static const char *const N_DBOOT[] = {"LAST", "SYNTH"};
 static void daw_switch(int on);                    /* ui_smk.c: DAW mode in or out */
@@ -31,7 +32,7 @@ static uint32_t smk_master_q12 = 2896u;
 #endif
 static const char *const N_KEYVEL[] = {"NORMAL", "SOFT", "HARD", "FIXED"};
 #else
-enum { DEV_SLEEP, DEV_LIGHTS, DEV_BUDGET, DEV_THRU, DEV_PART, DEV_AUTOSAVE, DEV_N };
+enum { DEV_SLEEP, DEV_LIGHTS, DEV_BUDGET, DEV_THRU, DEV_PART, DEV_AUTOSAVE, DEV_PCOUT, DEV_N };
 #endif
 enum { BL_RADIO, BL_RETRY, BL_PICK, BL_DROP, BL_FORGET, BL_ACTION };
 static const char *const N_SLEEP[] = {"NEVER", "5 MIN", "15 MIN", "30 MIN", "60 MIN"};
@@ -58,6 +59,7 @@ static const param_desc_t DEV_D[DEV_N] = {
     {"AT BOOT", F_ENUM, 0, 1, 0, N_DBOOT, 0},
 #endif
     {"AUTOSAVE", F_ENUM, 0, 1, 1, N_ONOFF, 0},           /* the state into flash at rest (persist.c state_autosave) */
+    {"PC OUT", F_ENUM, 0, 1, 1, N_ONOFF, 0},             /* a sound picked: Bank Select and a program change out */
 };
 static const param_desc_t *lib_desc(uint32_t id);        /* ui_lib.c: FK_LIB */
 static int32_t lib_get(uint32_t id);
@@ -140,6 +142,7 @@ static int32_t field_get(const ui_field_t *f)
     case FK_DEV:
         if (f->id == DEV_PART) return song.sel;
         if (f->id == DEV_AUTOSAVE) return settings_autosave;
+        if (f->id == DEV_PCOUT) return settings_pc_out;
 #ifdef SAADET_SMK37
         if (f->id == DEV_VEL) return settings_key_vel;
         if (f->id == DEV_TRS) return !settings_trs_off;
@@ -287,6 +290,7 @@ static int field_step(const ui_field_t *f, int32_t steps)
         if (f->id == DEV_PART) { track_select((uint32_t)v); break; }   /* (the state's, not a setting) */
         if (f->id == DEV_SLEEP) scr_put((uint32_t)v);
         else if (f->id == DEV_AUTOSAVE) settings_autosave = (uint8_t)v;
+        else if (f->id == DEV_PCOUT) settings_pc_out = (uint8_t)v;
         else if (f->id == DEV_LIGHTS) settings_lights = (uint8_t)v;
         else if (f->id == DEV_THRU) settings_thru = (uint8_t)v;
 #ifdef SAADET_SMK37

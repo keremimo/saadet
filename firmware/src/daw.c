@@ -10,8 +10,10 @@
  *   the pads    eight banks of sixteen, A..H, the MPC Sample's default program map (A01 = 36, one up a pad, 16 a bank,
  *               past 127 round to 0: tests/fixtures/mpc_sample_pad_notes.h), on PADS CH; or SCALE, a degree a pad with
  *               pad 02 on DEG, as Saadet's MPC mode reads an MPC's Bank H, on KEYS CH; or PROG, a program change a
- *               pad, each pad's own program and channel (held: K1 and K2 set them, ui_smk.c). Pad 01 is bottom left
- *   the knobs   CC, four banks of eight; ABS keeps a value a bank and sends it, REL sends 64 + the step. On CC CH
+ *               pad, each pad's own bank, program and channel (held: K1, K2 and K3 set them, ui_smk.c), Bank Select
+ *               (CC 0, CC 32) always before it. Pad 01 is bottom left
+ *   the knobs   CC, four banks of eight; ABS keeps a value a bank and sends it, BINARY sends 64 + the step (what DAWs
+ *               call Binary offset). On CC CH
  *   the faders  CC, two banks of four, where the fader stands (no pickup: the receiver has its own)
  *   buttons     FX, CHORD, PARA and BT CC (127 down, 0 up); SEQ PLAY MIDI Start / Stop; NOTE REPEAT held retriggers
  *               the pads held at ARP's RATE, in time with the clock; the rest work the UI as ever
@@ -56,7 +58,7 @@ static struct {
     uint32_t clk_acc, rep_acc;                     /* the clock's and NOTE REPEAT's phase, in 1/24 and whole samples */
     uint8_t pad_note[16], pad_ch[16], pad_vel[16], pad_at[16], chan_at;
     uint8_t kv[DAW_KBANKS][8], fv[DAW_FBANKS][4], fphys[4], fseen;
-    int8_t kd[8];                                  /* REL: the last step sent */
+    int8_t kd[8];                                  /* BINARY: the last step sent */
     int16_t bend_was;
     uint8_t mod_was, pedal_was, playing, repeat, bseen;
     uint32_t note_seen;                            /* midi_sent_n when the screen last took a note */
@@ -68,7 +70,8 @@ static struct {
     volatile uint32_t prog_send;                   /* PROG: the pads whose program the UI changed, sent by the tick */
     volatile uint8_t prog_pad;                     /* .. the pad struck last (255: none yet) */
     uint8_t prog_on[16];                           /* .. a channel's program: the pad that sent it, plus one (0: none) */
-    volatile struct { uint8_t kind, idx, num, val, bank; uint32_t seq; } last;   /* what went out last, for the screen */
+    volatile struct { uint8_t kind, idx, num, val, bank; uint16_t pbank; uint32_t seq; } last;   /* what went out last,
+                                                                                                  * for the screen */
 } daw = {.kv = {{64, 64, 64, 64, 64, 64, 64, 64}, {64, 64, 64, 64, 64, 64, 64, 64}, {64, 64, 64, 64, 64, 64, 64, 64},
                 {64, 64, 64, 64, 64, 64, 64, 64}}, .bend_was = 0, .hot = 255, .fhot = 255, .prog_pad = 255};
 
@@ -108,19 +111,25 @@ static int32_t daw_pad_note(uint32_t b, uint32_t p)
     return (int32_t)((36u + 16u * (b % 8u) + num - 1u) & 127u);
 }
 static uint32_t daw_pad_ch(uint32_t b) { return b == DAW_SCALE ? settings_daw_keys : settings_daw_pads; }
-/* PROG: pad p's program (0..127) and channel (1..16; its own, or KEYS CH) */
+/* PROG: pad p's bank (0..16383), program (0..127) and channel (1..16; its own, or KEYS CH) */
+static uint32_t daw_prog_bank(uint32_t p) { return settings_daw_pbank[daw_pad_num(p & 15u) - 1u] & 16383u; }
 static uint32_t daw_prog_of(uint32_t p) { return settings_daw_prog[daw_pad_num(p & 15u) - 1u] & 127u; }
 static uint32_t daw_prog_ch(uint32_t p)
 {
     uint32_t c = settings_daw_pch[daw_pad_num(p & 15u) - 1u];
     return c >= 1u && c <= 16u ? c : settings_daw_keys;
 }
-static void daw_prog(uint32_t p)                   /* pad p's program change */
+/* pad p's program change: Bank Select first, both halves every time (CC 0 bank / 128, CC 32 bank % 128: a receiver a
+ * bank-1 pad moved comes back with a bank-0 one), as Melodee sends it; a receiver counts bank x 128 + program */
+static void daw_prog(uint32_t p)
 {
-    uint32_t ch = daw_prog_ch(p), prog = daw_prog_of(p);
+    uint32_t ch = daw_prog_ch(p), prog = daw_prog_of(p), bank = daw_prog_bank(p);
+    daw_cc(ch, 0u, bank >> 7);
+    daw_cc(ch, 32u, bank & 127u);
     midi_out_event(0x0Cu | (0xC0u | daw_ch(ch)) << 8 | prog << 16);
     daw.prog_on[daw_ch(ch)] = (uint8_t)(p + 1u);
     daw.prog_pad = (uint8_t)p;
+    daw.last.pbank = (uint16_t)bank;
     daw_last(DL_PROG, p, prog, ch);
 }
 
@@ -209,7 +218,7 @@ static void daw_pads(const daw_in_t *in, uint32_t samples)
         daw.chan_at = 0;
         midi_out_event(0x0Du | (0xD0u | daw_ch(settings_daw_pads)) << 8);
     }
-    if (daw.prog_send) {                           /* PROG: a held pad's program or channel changed (ui_smk.c) */
+    if (daw.prog_send) {                           /* PROG: a held pad's bank, program or channel changed (ui_smk.c) */
         uint32_t s = daw.prog_send;
         daw.prog_send = 0;
         for (p = 0; p < 16u; p++)
@@ -241,7 +250,7 @@ static void daw_knobs(const daw_in_t *in, uint32_t now)
             continue;
         ms = (now - daw.kt[k]) / (FM1_TICKS_PER_US * 1000u);
         daw.kt[k] = now;
-        if (settings_daw_knobs) {                  /* REL: 64 + the step, as the binary offset hosts read */
+        if (settings_daw_knobs) {                  /* BINARY: 64 + the step, as the Binary offset hosts read */
             v = 64 + clamp(d, -63, 63);
             daw.kd[k] = (int8_t)clamp(d, -63, 63);
         } else {                                   /* ABS: quick turns go further */

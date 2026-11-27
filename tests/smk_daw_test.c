@@ -2,9 +2,9 @@
  * Copyright (C) 2026 Kerem Kilic (Ellic Studio) */
 /* DAW mode on the SMK-37 (firmware/src/daw.c, docs/smk37-ux/daw-mode.html) on the host: < and > held switch it, the
  * render hands the notes over and stays silent; the scan's tick (daw_tick, here called by hand, 25 us apart) makes the
- * MIDI: the pads' eight banks with the MPC Sample's map and its wrap past 127, the SCALE bank, the PROG bank (a program
- * change a pad, set by holding it and turning K1 and K2), the keys through the note
- * path (QNT, the arp) with no voice started, the knobs ABS and REL, the faders, the CC buttons, Start / Stop and the
+ * MIDI: the pads' eight banks with the MPC Sample's map and its wrap past 127, the SCALE bank, the PROG bank (Bank
+ * Select and a program change a pad, set by holding it and turning K1, K2 and K3), the keys through the note
+ * path (QNT, the arp) with no voice started, the knobs ABS and BINARY, the faders, the CC buttons, Start / Stop and the
  * clock, NOTE REPEAT, pressure; the pickers take the pads from the tick; a switch ends every note that went out; the
  * screens pass the lint; the settings come back from the store. Not the scan or the jack: those are the board's
  * (fm1-base's, tools/base_overlay.py), and nothing here measures latency on a unit. UI_PNG=dir saves the screens. */
@@ -165,22 +165,24 @@ int main(void)
     bad |= check(".. its screen names the scale", lint_has("SCALE"));
     lint("scale", "daw_scale");
 
-    /* ---- the PROG bank: a program change a pad, each its own; held, K1 its program and K2 its channel ---- */
+    /* ---- the PROG bank: Bank Select and a program change a pad, each its own; held, K1 its program, K2 its channel
+     * and K3 its bank ---- */
     settings_daw_bank = DAW_PROG;
     frames(32);
     bad |= check("PROG: its screen, the pads' programs 1..16", lint_has("PROGRAMS") && lint_has("16") &&
-                 lint_has("HOLD A PAD: K1 PROG, K2 CH"));
+                 lint_has("HOLD: K1 PROG, K2 CH, K3 BANK"));
     lint("prog", "daw_prog");
-    hit(8u, 90u);                                  /* pad 01: program 1 (sent as 0), on KEYS CH */
+    hit(8u, 90u);                                  /* pad 01: bank 0, program 1 (sent as 0), on KEYS CH */
     ticks(1);
-    bad |= check("PROG: pad 01 sends program 0 on KEYS CH, and only that", has(pk(0xC0, 0, 0)) && msgs() == 1u);
+    bad |= check("PROG: pad 01 sends CC 0 0, CC 32 0, then program 0 on KEYS CH, and only that", msgs() == 3u &&
+                 out[0] == pk(0xB0, 0, 0) && out[1] == pk(0xB0, 32, 0) && out[2] == pk(0xC0, 0, 0));
     smk_in.pads = in.pads;                         /* (the bridge's, each pass) */
     frame();
     bad |= check(".. held: the knobs are the pad's, not the tick's", smk_daw_editing() && !daw.knobs);
     turn(EN_K1, 3);
     ticks(1);
     bad |= check(".. K1 +3: program 3 (shown 4), sent at once", settings_daw_prog[0] == 3u && has(pk(0xC0, 3, 0)) &&
-                 msgs() == 1u && lint_has("CHANNEL") && lint_has("4"));
+                 msgs() == 3u && lint_has("CHANNEL") && lint_has("4") && lint_has("BANK"));
     lint("prog edit", "daw_prog_edit");
     turn(EN_K2, 2);
     ticks(1);
@@ -193,6 +195,23 @@ int main(void)
     bad |= check(".. K1 down past 1: program 1, no further", settings_daw_prog[0] == 0u && has(pk(0xC0, 0, 0)));
     turn(EN_K1, 3);
     ticks(1);
+    turn(EN_K3, 2);
+    ticks(1);
+    bad |= check(".. K3 +2: bank 2, CC 0 then CC 32 then the program, in that order", settings_daw_pbank[0] == 2u &&
+                 msgs() == 3u && out[0] == pk(0xB0, 0, 0) && out[1] == pk(0xB0, 32, 2) && out[2] == pk(0xC0, 3, 0));
+    lint("prog bank", "daw_prog_bank");
+    turn(EN_K3, -5);
+    ticks(1);
+    bad |= check(".. K3 down past 0: bank 0, no further", settings_daw_pbank[0] == 0u && out[1] == pk(0xB0, 32, 0));
+    settings_daw_pbank[0] = 16383;                 /* (the top: both halves 127) */
+    turn(EN_K3, 1);
+    ticks(1);
+    bad |= check(".. the top, 16383: CC 0 127, CC 32 127, no further", settings_daw_pbank[0] == 16383u && msgs() == 0u);
+    turn(EN_K3, -254);                             /* 16129 = 126 x 128 + 1 */
+    ticks(1);
+    bad |= check(".. 16129: CC 0 126, CC 32 1 (a receiver counts 16129 x 128 + 3)", settings_daw_pbank[0] == 16129u &&
+                 out[0] == pk(0xB0, 0, 126) && out[1] == pk(0xB0, 32, 1) && out[2] == pk(0xC0, 3, 0));
+    settings_daw_pbank[0] = 1;                     /* (bank 1, program 4: Melodee's preset 132) */
     turn(EN_K4, 1);
     ticks(1);
     bad |= check(".. K4: nothing (no CC while a pad is held)", msgs() == 0u && settings_daw_prog[0] == 3u);
@@ -203,12 +222,22 @@ int main(void)
     bad |= check(".. let go: nothing to end, the knobs the tick's again", msgs() == 0u && !smk_daw_editing() && daw.knobs);
     hit(12u, 90u);                                 /* pad 05: program 5 (sent as 4) */
     ticks(1);
-    bad |= check("PROG: pad 05 sends program 4", has(pk(0xC0, 4, 0)) && msgs() == 1u);
+    bad |= check("PROG: pad 05 sends bank 0 and program 4", has(pk(0xC0, 4, 0)) && has(pk(0xB0, 32, 0)) && msgs() == 3u);
     lift(12u);
     ticks(1);
     frames(32);
     bad |= check(".. the last sent shown", lint_has("PAD 05  PROG 5  CH 1"));
+    hit(8u, 90u);
+    ticks(1);
+    bad |= check("PROG: pad 01 again, bank 1: CC 32 1 first", msgs() == 3u && out[0] == pk(0xB0, 0, 0) &&
+                 out[1] == pk(0xB0, 32, 1) && out[2] == pk(0xC0, 3, 0));
+    lift(8u);
+    ticks(1);
+    frames(32);
+    bad |= check(".. shown with its bank (no room for the channel)", lint_has("PAD 01  BANK 1  PROG 4"));
+    lint("prog sent bank", "daw_prog_sent_bank");
     settings_daw_prog[0] = 0;
+    settings_daw_pbank[0] = 0;
     settings_daw_bank = 0;
 
     /* ---- the keys: the note path, no voice ---- */
@@ -259,7 +288,7 @@ int main(void)
     settings_daw_knobs = 1;
     in.enc[0] = -2;
     ticks(1);
-    bad |= check("K1 REL: CC 70 at 64 - 2", has(pk(0xB0, 70, 62)));
+    bad |= check("K1 BINARY: CC 70 at 64 - 2 (Binary offset)", has(pk(0xB0, 70, 62)));
     settings_daw_knobs = 0;
     settings_daw_kbank = 1;
     in.enc[7] = 1;
@@ -348,6 +377,13 @@ int main(void)
                 lint(pl.stop[i].page, name);
             }
         bad |= check("GLOBAL: the knobs are the UI's there", !daw.knobs);
+        settings_daw_knobs = 1;                    /* KNOBS BINARY (64 + the step): the name fits its cell */
+        ui_open(PL_GLO);
+        uix.stop[PL_GLO] = (uint8_t)stop_named(PL_GLO, "", "DAW OUT");
+        frame();
+        bad |= check("GLOBAL > DAW OUT: KNOBS BINARY", lint_has("BINARY") && !lint_has("REL"));
+        lint("knobs binary", "daw_global_binary");
+        settings_daw_knobs = 0;
         ui_open(PL_HOME);
         frame();
     }
@@ -485,6 +521,37 @@ int main(void)
         bad |= check(".. a channel past 16: the defaults", settings_daw_prog[0] == 0u && settings_daw_pch[0] == 0u &&
                      settings_daw_prog[15] == 15u);
         settings_daw_bank = 0;
+    }
+    {   /* the PROG bank's banks: row 4, two bytes a pad, tagged by their top bits */
+        static persist_t p;
+        memset(&p, 0, sizeof p);
+        memset(favorites.factory[4], 0xFF, 32);    /* (an erased row: not ours, left alone) */
+        settings_daw_pbanks_stored = 0;
+        settings_export(&p);
+        memset(favorites.factory[4], 0, 32);
+        bad |= check("PROG banks, all 0, never set: the store's row 4 untouched", p.favorites.factory[4][0] == 0xFFu &&
+                     p.favorites.factory[4][31] == 0xFFu);
+        settings_import(&p, (int)sizeof p);
+        bad |= check(".. and read back as 0", settings_daw_pbank[0] == 0u && settings_daw_pbank[15] == 0u &&
+                     !settings_daw_pbanks_stored);
+        settings_daw_pbank[0] = 1; settings_daw_pbank[6] = 16383; settings_daw_pbank[15] = 15360;
+        settings_export(&p);
+        bad |= check(".. bank 1 on pad 01: its low half first, tagged", p.favorites.factory[4][0] == 0x81u &&
+                     p.favorites.factory[4][1] == 0u && p.favorites.factory[4][31] == 120u);
+        settings_daw_pbank[0] = settings_daw_pbank[6] = settings_daw_pbank[15] = 0;
+        settings_import(&p, (int)sizeof p);
+        bad |= check(".. every pad's bank back", settings_daw_pbank[0] == 1u && settings_daw_pbank[6] == 16383u &&
+                     settings_daw_pbank[15] == 15360u && settings_daw_pbank[1] == 0u && settings_daw_pbanks_stored);
+        settings_daw_pbank[0] = settings_daw_pbank[6] = settings_daw_pbank[15] = 0;
+        settings_export(&p);
+        bad |= check(".. back to 0 once stored: written too", p.favorites.factory[4][0] == 0x80u &&
+                     p.favorites.factory[4][13] == 0u && p.favorites.factory[4][12] == 0x80u);
+        p.favorites.factory[4][3] |= 0x80u;        /* (a second byte with its top bit: not ours) */
+        settings_daw_pbank[2] = 9;
+        settings_import(&p, (int)sizeof p);
+        bad |= check(".. a row not ours: every bank 0", settings_daw_pbank[2] == 0u && !settings_daw_pbanks_stored);
+        memset(favorites.factory[4], 0, 32);
+        settings_daw_pbanks_stored = 0;
     }
     printf(bad ? "DAW TEST FAILED\n" : "DAW test passed\n");
     return bad;

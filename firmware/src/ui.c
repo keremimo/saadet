@@ -389,6 +389,7 @@ static void ui_timers(void)
     if (uix.pop && now - uix.hot_t >= POP_MS)
         uix.pop = 0;
     lib_poll(now, LOAD_MS);
+    lib_pc_poll(now);                                  /* a program change's sound (midi_input.c) */
     if (uix.br.on && !lib.pending && now - uix.br.t >= BROWSE_MS)
         uix.br.on = 0;
     if (uix.held < PL_N && uix.held != PL_ARP && !uix.erasing && !uix.jumped && !uix.reveal &&

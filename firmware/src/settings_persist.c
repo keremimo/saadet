@@ -5,6 +5,7 @@
 #define PERSIST_MAGIC 0x50455235u
 #define A4_TAG 0x41340000u
 #define AUTOSAVE_OFF_TAG 0xA1u
+#define PC_OUT_OFF_TAG 0x9Cu                   /* row 15 byte 26 (Melodee's retired USB audio tracks byte: 0 or 0xA1) */
 #define WORK_BUDGET_TAG 0x57420000u
 #define FX_PREF_ROW 1u
 #define FX_PREF_BYTE 24u
@@ -98,6 +99,7 @@ static int settings_import(persist_t *p, int length)
     tuning_a4 = (p->ext.spare[1] & 0xFFFF0000u) == A4_TAG && a4 >= A4_MIN && a4 <= A4_MAX ? a4 : A4_DEFAULT;
     settings_screen = p->favorites.factory[15][27] < 8u ? p->favorites.factory[15][27] : 0;
     settings_autosave = p->favorites.factory[15][28] != AUTOSAVE_OFF_TAG;
+    settings_pc_out = p->favorites.factory[15][26] != PC_OUT_OFF_TAG;
     settings_thru = !!(p->favorites.factory[15][24] & 64u);
 #ifdef SAADET_SMK37
     settings_key_vel = (p->favorites.factory[15][29] & 0xFCu) == 0xA4u ? p->favorites.factory[15][29] & 3u : 0u;
@@ -130,6 +132,16 @@ static int settings_import(persist_t *p, int length)
         settings_daw_bank = ok ? d[5] & 15u : 0u;
         settings_daw_kbank = ok ? (d[5] >> 4) & 3u : 0u;
         settings_daw_fbank = ok ? (d[5] >> 6) & 1u : 0u;
+    }
+    {   /* the PROG bank's banks: row 4 (the retired SAMPLE engine's stars), two bytes a pad, the bank's low seven bits
+         * then its high seven; bit 7 set in the first of each two and clear in the second, or the row is not ours */
+        const uint8_t *r = p->favorites.factory[4];
+        int ok = 1;
+        for (uint32_t i = 0; i < 32u; ++i)
+            ok &= (uint32_t)(r[i] >> 7) == !(i & 1u);
+        settings_daw_pbanks_stored = (uint8_t)ok;
+        for (uint32_t i = 0; i < 16u; ++i)
+            settings_daw_pbank[i] = ok ? (uint16_t)((r[2u * i] & 127u) | (uint32_t)(r[2u * i + 1u] & 127u) << 7) : 0u;
     }
 #endif
     const uint8_t *costs = p->favorites.factory[8] + 8;
@@ -175,6 +187,11 @@ static void settings_export(persist_t *p)
     p->ext.spare[1] = tuning_a4 == A4_DEFAULT ? 0 : A4_TAG | (uint32_t)tuning_a4;
     p->favorites.factory[15][27] = settings_screen;
     p->favorites.factory[15][28] = settings_autosave ? 0 : AUTOSAVE_OFF_TAG;
+    {   /* PC OUT: OFF tagged; ON clears only that tag (a byte that is not ours stays as it came) */
+        uint8_t *pc = &p->favorites.factory[15][26];
+        if (!settings_pc_out) *pc = PC_OUT_OFF_TAG;
+        else if (*pc == PC_OUT_OFF_TAG) *pc = 0u;
+    }
 #ifdef SAADET_SMK37
     {   /* (bytes that are not our tags stay as they came: settings keep an opaque legacy tail) */
         uint8_t *vel = &p->favorites.factory[15][29], *trs = &p->favorites.factory[15][30];
@@ -224,6 +241,19 @@ static void settings_export(persist_t *p)
                 }
                 r[30] = 0xD6u;
                 settings_daw_progs_stored = 1;
+            }
+        }
+        {   /* .. and their banks: row 4, written once one leaves 0 (or the store had them) */
+            uint8_t *r = p->favorites.factory[4];
+            int any = 0;
+            for (uint32_t i = 0; i < 16u; ++i)
+                any |= settings_daw_pbank[i] != 0u;
+            if (any || settings_daw_pbanks_stored) {
+                for (uint32_t i = 0; i < 16u; ++i) {
+                    r[2u * i] = (uint8_t)(0x80u | (settings_daw_pbank[i] & 127u));
+                    r[2u * i + 1u] = (uint8_t)((settings_daw_pbank[i] >> 7) & 127u);
+                }
+                settings_daw_pbanks_stored = 1;
             }
         }
     }

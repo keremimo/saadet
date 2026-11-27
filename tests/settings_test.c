@@ -37,8 +37,10 @@ static uint8_t settings_daw_press, settings_daw_knobs, settings_daw_clock = 1, s
 static uint8_t settings_daw_bank, settings_daw_kbank, settings_daw_fbank, settings_daw_stored;   /* (DAW mode's: params.c) */
 static uint8_t settings_daw_prog[16] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}, settings_daw_pch[16];
 static uint8_t settings_daw_progs_stored;
+static uint16_t settings_daw_pbank[16];
+static uint8_t settings_daw_pbanks_stored;
 #endif
-static uint8_t settings_boot, settings_drumch = 10, settings_thru;  /* (params.c) */
+static uint8_t settings_boot, settings_drumch = 10, settings_thru, settings_pc_out = 1;  /* (params.c) */
 #define VOICE_BUDGET_DEFAULT 16u
 static int16_t settings_budget=VOICE_BUDGET_DEFAULT;
 #define VOICE_KINDS 5u
@@ -180,6 +182,26 @@ int main(void)
         settings_thru = 0;
         assert(settings_import(&q, sizeof q) && settings_thru);
         settings_thru = 0;
+        /* PC OUT: row 15 byte 26 PC_OUT_OFF_TAG for OFF; any other byte (0, Melodee's 0xA1) is ON */
+        for (uint32_t byte = 0; byte < 256u; byte++) {
+            q.favorites.factory[15][26] = (uint8_t)byte;
+            assert(settings_import(&q, sizeof q) && settings_pc_out == (byte != PC_OUT_OFF_TAG));
+        }
+        q.favorites.factory[15][26] = 0u;               /* (an export starts from the bytes the last import kept) */
+        assert(settings_import(&q, sizeof q) && settings_pc_out);
+        settings_pc_out = 0;
+        settings_export(&q);
+        assert(q.favorites.factory[15][26] == PC_OUT_OFF_TAG && settings_import(&q, sizeof q) && !settings_pc_out);
+        settings_pc_out = 1;
+        settings_export(&q);
+        assert(q.favorites.factory[15][26] == 0u && settings_import(&q, sizeof q) && settings_pc_out);
+        q.favorites.factory[15][26] = 0xA1u;            /* (not ours: stays) */
+        assert(settings_import(&q, sizeof q) && settings_pc_out);
+        settings_export(&q);
+        assert(q.favorites.factory[15][26] == 0xA1u);
+        q.favorites.factory[15][26] = 0u;
+        assert(settings_import(&q, sizeof q));
+        settings_thru = 0;                              /* (the imports above read THRU back on) */
 #ifdef SAADET_SMK37
         settings_key_vel = 2; settings_trs_off = 1;
         settings_export(&q);

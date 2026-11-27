@@ -306,7 +306,7 @@ computer sets it, so it stays the slow link.</p>
 <tr><td>16 pads, banks A–H</td><td>The MPC Sample's pad notes on PADS CH, pad 01 bottom left as on an MPC. Pressure: nothing, poly or channel aftertouch.</td><td>CH 10, bank A</td></tr>
 <tr><td>16 pads, SCALE</td><td>One degree of the scale per pad on KEYS CH, pad 02 on DEG: the layout Saadet's MPC mode reads from Bank H, sent out.</td><td>on the picker's pad 9</td></tr>
 <tr><td>16 pads, PROG</td><td>A program change per pad, each pad with its own program and channel. Hold a pad: K1 its program, K2 its channel. <a href="#prog">Program changes</a>.</td><td>programs 1–16, KEYS CH; the picker's pad 10</td></tr>
-<tr><td>K1–K8</td><td>CC, the knob bank's eight. ABS: the knob keeps a value for each bank and a turn sends the new value. REL: 64 plus the turn's step.</td><td>KNOBS 1: CC 70–77</td></tr>
+<tr><td>K1–K8</td><td>CC, the knob bank's eight. ABS: the knob keeps a value for each bank and a turn sends the new value. BINARY: 64 plus the turn's step (DAWs call it Binary offset).</td><td>KNOBS 1: CC 70–77</td></tr>
 <tr><td>Faders 1–4</td><td>CC, the fader bank's four: where the fader is, as it moves. No pickup; the receiver does its own.</td><td>FADERS 1: CC 28–31</td></tr>
 <tr><td>Pitch, mod wheel</td><td>Pitch bend, CC 1 on KEYS CH, as now.</td><td></td></tr>
 <tr><td>Sustain pedal</td><td>CC 64 on KEYS CH; the notes it holds wait for it, as now.</td><td></td></tr>
@@ -315,7 +315,7 @@ computer sets it, so it stays the slow link.</p>
 <tr><td>KNOB BANK</td><td>Tap: the next knob bank, 1–4. Held: the picker, pads 1–4.</td><td></td></tr>
 <tr><td>FADER BANK</td><td>Tap: the next fader bank, 1–2. Held: the picker, pads 1–2.</td><td></td></tr>
 <tr><td>KNOB + FADER BANK held</td><td>The pad banks: the top row A–H, the bottom row's first two pads SCALE and PROG. A tap jumps there. The MPC Sample does the same with PAD BANK and pads 1–8.</td><td></td></tr>
-<tr><td>GLOBAL &gt; DAW</td><td>Three pages. DAW: MODE, KEYS CH, PADS CH, CC CH. DAW OUT: KNOBS (ABS, REL), PRESS (OFF, POLY, CHAN), CLOCK, RUN ST. LATENCY: the last second's figures, and AT BOOT (LAST, SYNTH).</td><td></td></tr>
+<tr><td>GLOBAL &gt; DAW</td><td>Three pages. DAW: MODE, KEYS CH, PADS CH, CC CH. DAW OUT: KNOBS (ABS, BINARY), PRESS (OFF, POLY, CHAN), CLOCK, RUN ST. LATENCY: the last second's figures, and AT BOOT (LAST, SYNTH).</td><td></td></tr>
 <tr><td>ARP</td><td>As now. Held: the drone, ended by the next press. Its notes now go out on KEYS CH; today they reach only the engine.</td><td></td></tr>
 <tr><td>SEQ REC</td><td>The latch, as now.</td><td></td></tr>
 <tr><td>SCALE, SEQ</td><td>The SCALE and CHORD pages, as now. They shape the notes the keys send.</td><td></td></tr>
@@ -613,7 +613,7 @@ function tagOf(st) {
 var GF = [                                          /* as the firmware's GLOBAL > DAW, DAW OUT, LATENCY */
   [{ l: "MODE", k: "mode", o: ["daw", "synth"], n: { daw: "DAW", synth: "SYNTH" } }, { l: "KEYS CH", k: "keysCh", o: range(1, 16) },
    { l: "PADS CH", k: "padsCh", o: range(1, 16) }, { l: "CC CH", k: "ccCh", o: range(1, 16) }],
-  [{ l: "KNOBS", k: "knobs", o: ["abs", "rel"], n: { abs: "ABS", rel: "REL" } }, { l: "PRESS", k: "pressure", o: ["off", "poly", "chan"], n: { off: "OFF", poly: "POLY", chan: "CHAN" } },
+  [{ l: "KNOBS", k: "knobs", o: ["abs", "rel"], n: { abs: "ABS", rel: "BINARY" } }, { l: "PRESS", k: "pressure", o: ["off", "poly", "chan"], n: { off: "OFF", poly: "POLY", chan: "CHAN" } },
    { l: "CLOCK", k: "clock", o: [true, false], n: { "true": "ON", "false": "OFF" } }, { l: "RUN ST", k: "rs", o: [true, false], n: { "true": "ON", "false": "OFF" } }],
   [{ l: "AT BOOT", k: "boot", o: ["last", "synth"], n: { last: "LAST", synth: "SYNTH" } }]
 ];
@@ -821,7 +821,7 @@ var SCENES = [
     cap: "SEQ REC latched C minor's triad and ARP plays it out on channel 1, sixteenths in time with the clock that goes to the MPC. SEQ PLAY sent Start. Held ARP would keep a drone, as now.",
     set: function (s) { s.arp = true; s.latch = true; s.playing = true; s.latched = { 60: 1, 63: 1, 67: 1 }; s.last = { a: "ARP", b: "NOTE 63  CH 1" }; } },
   { id: "global", title: "GLOBAL > DAW", leds: [["GLOBE", "on"]],
-    cap: "Three pages. DAW: MODE and the channels (keys, the SCALE pads and the wheels; pads A–H; knobs, faders and buttons). DAW OUT: ABS or REL knobs, pressure, the clock, running status. LATENCY: the last second's figures and AT BOOT. K1–K4 edit them, as on every GLOBAL page.",
+    cap: "Three pages. DAW: MODE and the channels (keys, the SCALE pads and the wheels; pads A–H; knobs, faders and buttons). DAW OUT: ABS or BINARY knobs, pressure, the clock, running status. LATENCY: the last second's figures and AT BOOT. K1–K4 edit them, as on every GLOBAL page.",
     set: function (s) { s.page = "global"; } }
 ];
 var sceneObjs = [];

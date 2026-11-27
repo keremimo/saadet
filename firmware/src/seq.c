@@ -777,6 +777,8 @@ static void events_block(uint32_t n)
         uint16_t pulse_count = midi_in_pulse[at];
         if (midi_render_timed && (int32_t)(time - midi_render_time) > 0)
             break;
+        if (st == 0x90u && d2 && midi_pc_hold(ch, d1))   /* a program change to load first: this and what follows wait */
+            break;
         mi_r++;
         if (status >= 0xF8u) {
             if (selected_clock == source) {

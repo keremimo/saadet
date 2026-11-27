@@ -45,6 +45,8 @@ static int16_t drumch_cell;
 /* GLO > MIDI KNOB 3, THRU (fm1-base): what comes in goes out again where it did not come from (platform/app.c
  * sd_midi_thru), 0 OFF. A device setting kept with the settings (favorites row 15 byte 24 bit 6) */
 static uint8_t settings_thru;
+static uint8_t settings_pc_out = 1;                  /* GLOBAL > MIDI PC OUT: a sound picked on the panel goes out as Bank
+                                                      * Select and a program change (ui_lib.c lib_pc_send) */
 #ifdef SAADET_SMK37
 static uint8_t settings_key_vel, settings_trs_off;   /* GLOBAL > KEYS: 0 NORMAL .. 3 FIXED; the TRS jack silent */
 static uint8_t settings_pad_lights = 2;              /* .. the pads' level, as LIGHTS_NAME: MID */
@@ -55,7 +57,7 @@ static uint8_t settings_pad_bank;                    /* what the pads are on HOM
 static volatile uint8_t daw_req, daw_active;
 static uint8_t settings_daw_on, settings_daw_boot;   /* the mode at power-off; AT BOOT: 0 LAST, 1 SYNTH */
 static uint8_t settings_daw_keys = 1, settings_daw_pads = 10, settings_daw_cc = 1;   /* the channels, 1..16 */
-static uint8_t settings_daw_press, settings_daw_knobs;   /* PRESSURE 0 OFF 1 POLY 2 CHAN; KNOBS 0 ABS 1 REL */
+static uint8_t settings_daw_press, settings_daw_knobs;   /* PRESSURE 0 OFF 1 POLY 2 CHAN; KNOBS 0 ABS 1 BINARY */
 static uint8_t settings_daw_clock = 1, settings_daw_rs = 1;   /* CLOCK OUT; the TRS jack's running status */
 static uint8_t settings_daw_bank, settings_daw_kbank, settings_daw_fbank;   /* the pads' bank (0..7 A..H, 8 SCALE, 9
                                                                              * PROG), the knobs' (0..3), the faders' (0..1) */
@@ -65,6 +67,9 @@ static uint8_t settings_daw_stored;                  /* the store has them: they
 static uint8_t settings_daw_prog[16] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15};
 static uint8_t settings_daw_pch[16];
 static uint8_t settings_daw_progs_stored;            /* the store has them: they are written back */
+static uint16_t settings_daw_pbank[16];              /* .. and its bank, 0..16383 (Bank Select's CC 0 x 128 + CC 32), in
+                                                      * favorites row 4 (the retired SAMPLE engine's stars) */
+static uint8_t settings_daw_pbanks_stored;
 static uint32_t daw_lat[8];                          /* the last second's latency figures (sd_midi_lat) */
 #define DAW_LOCAL_OFF() (daw_active != 0u)
 #define SAADET_DAW 1                                  /* (storage.c: the write path refuses while it is on) */
@@ -347,7 +352,7 @@ static int32_t enum_step(const param_desc_t *d, int32_t from, int32_t v)
 
 static uint8_t fmt_named;        /* the last param_format was a name (F_ENUM, even "4"): ui_draw.c's digits do not roll it */
 
-/* value string (<= 5 chars) and unit for a parameter value */
+/* value string (<= 5 chars; a name <= 6: BINARY, REPEAT, NORMAL, 15 MIN) and unit for a parameter value */
 static void param_format(const param_desc_t *d, int32_t v, char *val, const char **unit)
 {
     *unit = "";
@@ -424,10 +429,10 @@ static void param_format(const param_desc_t *d, int32_t v, char *val, const char
     case F_ENUM:
         if (d->names == N_ROUTE) {                       /* OMNI or the channel, as the names say */
             v = clamp(v, d->min, d->max);
-            str_cpy(val, d->names[v], 6);
+            str_cpy(val, d->names[v], 7);
         } else
             str_cpy(val, d->names==N_ENGNAME && v==ENGI_PROPHET ? "P5" : d->names==N_ENGNAME && v==ENGI_J106 ? "J106" :
-                    d->names[v < d->min ? d->min : v > d->max ? d->max : v], 6);
+                    d->names[v < d->min ? d->min : v > d->max ? d->max : v], 7);
         if (d->unit)
             *unit = d->unit;
         break;
